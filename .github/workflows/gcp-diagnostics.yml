@@ -2,6 +2,9 @@ name: PACIK Google Cloud Diagnostics
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gcp-diagnostics.yml']
 
 permissions:
   contents: read
@@ -34,6 +37,6 @@ jobs:
           gcloud logging read \
             'resource.type="cloud_run_job" AND resource.labels.job_name="pacik-cadastre-index"' \
             --project=pacik-lv \
-            --limit=100 \
+            --limit=500 \
             --freshness=24h \
             --format=json
