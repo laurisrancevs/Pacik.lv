@@ -1,0 +1,39 @@
+name: PACIK Google Cloud Diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/581028202745/locations/global/workloadIdentityPools/pacik-github/providers/github-actions
+          service_account: pacik-github-deploy@pacik-lv.iam.gserviceaccount.com
+
+      - name: Setup Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Check Cloud Run job
+        run: |
+          gcloud run jobs describe pacik-cadastre-index \
+            --region=europe-west1 \
+            --project=pacik-lv
+
+      - name: Read Cloud Run logs
+        if: always()
+        run: |
+          gcloud logging read \
+            'resource.type="cloud_run_job" AND resource.labels.job_name="pacik-cadastre-index"' \
+            --project=pacik-lv \
+            --limit=100 \
+            --freshness=24h \
+            --format=json
