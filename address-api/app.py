@@ -644,13 +644,20 @@ def valuation(
     target_varis_code = ""
 
     query_address = q.casefold().strip()
+    city_query = city.casefold().strip()
 
+    def matches_locality(address):
+        return city_query in (part.strip() for part in address.split(",")[1:])
+
+    target_coordinates = None
     for address_row in addresses:
         std_address = (address_row.get("STD", "") or "").casefold().strip()
+        if std_address.partition(",")[0] != query_address or not matches_locality(std_address):
+            continue
 
-        if std_address.startswith(query_address + ","):
-            target_varis_code = (address_row.get("KODS", "") or "").strip()
-            break
+        target_varis_code = (address_row.get("KODS", "") or "").strip()
+        target_coordinates = address_coordinates.get(std_address)
+        break
 
     if target_varis_code:
         target_building = get_building_by_varis_code(target_varis_code)
@@ -692,8 +699,6 @@ def valuation(
                 },
             )
 
-    city_query = city.casefold().strip()
-
     query_parts = q.strip().rsplit(" ", 1)
 
     street_query = query_parts[0].casefold().strip()
@@ -732,7 +737,7 @@ def valuation(
             return None
 
         candidates = []
-        target_coords = address_coordinates_without_postcode.get(query_address)
+        target_coords = target_coordinates
         for row in ss_listings:
             listing_city = (row.get("city", "") or "").casefold().strip()
             if listing_city and city_query not in listing_city:
@@ -931,7 +936,7 @@ def valuation(
                 address.casefold().strip()
             )
 
-            if city_query not in address_normalized:
+            if not matches_locality(address_normalized):
                 continue
 
             if not address_normalized.startswith(
@@ -994,7 +999,7 @@ def valuation(
             if not address_normalized.startswith(street_query + " "):
                 continue
 
-            if city_query not in address_normalized:
+            if not matches_locality(address_normalized):
                 continue
 
             item = make_comparable(row)
@@ -1046,16 +1051,6 @@ def valuation(
     # 3. ĢEOGRĀFISKĀ TUVUMA SAGATAVOŠANA
     # --------------------------------------------------
 
-    # Coordinate indexes are built once during application startup.
-    # Lookup is O(1) instead of rebuilding/scanning ~611k addresses per request.
-    target_coordinates = None
-
-    for address_row in addresses:
-        std = (address_row.get("STD", "") or "").casefold().strip()
-        if std.startswith(query_address + ","):
-            target_coordinates = address_coordinates.get(std)
-            break
-
     def distance_to_target(address):
         if target_coordinates is None:
             return None
@@ -1093,15 +1088,15 @@ def valuation(
             address = row.get("Adreses standartpieraksts_DTG", "") or ""
             address_normalized = address.casefold().strip()
 
-            if city_query not in address_normalized:
-                continue
-
-            item = make_comparable(row, area_tolerance=area_tolerance)
-            if item is None:
+            if not matches_locality(address_normalized):
                 continue
 
             distance_m = distance_to_target(address)
             if distance_m is None or distance_m > max_distance_m:
+                continue
+
+            item = make_comparable(row, area_tolerance=area_tolerance)
+            if item is None:
                 continue
 
             if is_duplicate(item, building_comparables):
@@ -1457,26 +1452,13 @@ def valuation(
             if target_coordinates else None
         ),
         "selection_tier_counts": {
-            "same_building": sum(
-                1 for item in comparable
-                if item.get("selection_tier") == "same_building"
-            ),
-            "same_street_strict": sum(
-                1 for item in comparable
-                if item.get("selection_tier") == "same_street_strict"
-            ),
-            "same_street_relaxed": sum(
-                1 for item in comparable
-                if item.get("selection_tier") == "same_street_relaxed"
-            ),
-            "nearby_500m": sum(
-                1 for item in comparable
-                if item.get("selection_tier") == "nearby_500m"
-            ),
-            "nearby_1000m": sum(
-                1 for item in comparable
-                if item.get("selection_tier") == "nearby_1000m"
-            ),
+            tier: sum(item["selection_tier"] == tier for item in comparable)
+            for tier in (
+                "same_building", "same_street_strict", "same_street_relaxed",
+                "nearby_500m", "nearby_1000m", "nearby_500m_strict",
+                "nearby_1000m_strict", "nearby_2000m_similar",
+                "nearby_3000m_fallback", "nearby_5000m_sparse",
+            )
         },
         "confidence": confidence,
         "confidence_label": confidence_label,
