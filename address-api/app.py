@@ -30,6 +30,7 @@ CADASTRE_DB_PATH = "/tmp/cadastre.db"
 addresses = []
 transactions = []
 ss_listings = []
+price_index = {}
 cadastre_features = {}
 address_coordinates = {}
 address_coordinates_without_postcode = {}
@@ -38,12 +39,94 @@ logger = logging.getLogger(__name__)
 
 
 # --------------------------------------------------
+# MARKET PRICE INDEX (time adjustment)
+# --------------------------------------------------
+# Comparable sales span 2016-2026. Without a time adjustment, older sales pull
+# estimates down (backtest: median bias -15%). The index is the median price/m2
+# of eligible apartment sales per region and calendar quarter. Valuations only
+# read quarters that ended before the valuation date's quarter, so the index
+# never uses information from the future.
+
+PRICE_INDEX_MIN_DEALS = 30
+TIME_FACTOR_BOUNDS = (0.6, 2.0)
+
+
+def market_region(address):
+    return "riga" if ", rīga," in (address or "").casefold() else "other"
+
+
+def quarter_of(day):
+    return (day.year, (day.month - 1) // 3)
+
+
+def previous_quarter(quarter):
+    year, q = quarter
+    return (year - 1, 3) if q == 0 else (year, q - 1)
+
+
+def _parse_iso_date(value):
+    try:
+        return datetime.strptime((value or "").strip()[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def build_price_index(rows):
+    buckets = {}
+    for row in rows:
+        day = _parse_iso_date(row.get("Darījuma datums_DTG", ""))
+        try:
+            price = float(str(row.get("Darījuma summa_DTG", "")).replace(" ", "").replace(",", "."))
+            area = float(str(row.get("Dzīvokļa platība_DTG", "")).replace(" ", "").replace(",", "."))
+        except ValueError:
+            continue
+        if day is None or price <= 0 or area <= 0:
+            continue
+        ppm2 = price / area
+        if not 300 <= ppm2 <= 10000:
+            continue
+        key = (market_region(row.get("Adreses standartpieraksts_DTG", "")), quarter_of(day))
+        buckets.setdefault(key, []).append(ppm2)
+    index = {}
+    for key, values in buckets.items():
+        if len(values) >= PRICE_INDEX_MIN_DEALS:
+            values.sort()
+            mid = len(values) // 2
+            index[key] = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+    return index
+
+
+def time_adjustment_factor(address, sale_date, as_of):
+    """Multiplier that brings a past sale's price to the as-of date's market level."""
+    if sale_date is None or not price_index:
+        return 1.0
+    region = market_region(address)
+    reference_quarters = []
+    quarter = previous_quarter(quarter_of(as_of))
+    while len(reference_quarters) < 2 and quarter[0] >= 2010:
+        if (region, quarter) in price_index:
+            reference_quarters.append(quarter)
+        quarter = previous_quarter(quarter)
+    if not reference_quarters:
+        return 1.0
+    reference_level = sum(price_index[(region, q)] for q in reference_quarters) / len(reference_quarters)
+    sale_quarter = quarter_of(sale_date)
+    if sale_quarter >= reference_quarters[-1]:
+        return 1.0
+    sale_level = price_index.get((region, sale_quarter))
+    if not sale_level:
+        return 1.0
+    low, high = TIME_FACTOR_BOUNDS
+    return max(low, min(high, reference_level / sale_level))
+
+
+# --------------------------------------------------
 # LOAD DATA
 # --------------------------------------------------
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode
+    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index
 
     try:
         client = storage.Client()
@@ -146,6 +229,8 @@ async def lifespan(app: FastAPI):
             with bucket.blob(TRANSACTIONS_FILE).open("rt", encoding="utf-16", newline="") as stream:
                 transactions = list(csv.DictReader(stream))
         logger.info("Ielādēti %s darījumu ieraksti", len(transactions))
+        price_index = build_price_index(transactions)
+        logger.info("Market price index: %s region-quarters", len(price_index))
 
         # SS.COM market layer is deliberately loaded from a cached canonical CSV.
         # We do not scrape SS.COM on every valuation request: this keeps PACIK fast,
@@ -677,6 +762,36 @@ def valuation(
         )
 
         if not is_residential:
+            # buildings.db keeps one building per address code, and for ~22% of
+            # apartment sales that is an ancillary building on the same parcel
+            # (shed, garage, cellar). If VZD has registered apartment sales at
+            # this exact address, the address is evidently residential: use the
+            # apartment building's attributes from the latest such sale instead
+            # of the ancillary building's.
+            address_prefixes = (query_address + " -", query_address + ",")
+            city_needle = city.casefold().strip()
+            address_sales = []
+            for row in transactions:
+                sale_address = (row.get("Adreses standartpieraksts_DTG", "") or "").casefold().strip()
+                if sale_address.startswith(address_prefixes) and city_needle in sale_address:
+                    address_sales.append(row)
+            if address_sales:
+                latest_sale = max(
+                    address_sales,
+                    key=lambda row: row.get("Darījuma datums_DTG", "") or "",
+                )
+                target_building = {
+                    "varis_code": target_varis_code,
+                    "building_name": "Dzīvojamā māja (no VZD dzīvokļu darījumiem)",
+                    "use_kind": "Dzīvokļu māja",
+                    "exploit_year": latest_sale.get("(B) Ekspluatācijas uzsākšanas gads(saraksts)_DTG_Z_E", ""),
+                    "material": latest_sale.get("(B) Ārsienu un karkasu materiāls(saraksts)_DTG_Z_E", ""),
+                    "source": "apartment_transactions",
+                    "ancillary_building_name": target_building.get("building_name"),
+                }
+                is_residential = True
+
+        if not is_residential:
             raise HTTPException(
                 status_code=422,
                 detail={
@@ -817,14 +932,22 @@ def valuation(
         if price_per_m2 < 300 or price_per_m2 > 10000:
             return None
 
+        time_factor = time_adjustment_factor(
+            address,
+            _parse_iso_date(row.get("Darījuma datums_DTG", "")),
+            date.today(),
+        )
+
         return {
             "address": address,
             "price": price,
             "area": apartment_area,
             "price_per_m2": round(
-                price_per_m2,
+                price_per_m2 * time_factor,
                 2
             ),
+            "price_per_m2_at_sale": round(price_per_m2, 2),
+            "time_factor": round(time_factor, 4),
             "date": row.get(
                 "Darījuma datums_DTG",
                 ""
@@ -1414,18 +1537,22 @@ def valuation(
         cadastre_evidence["premise_group"] = cadastre_record.get("premise_group_code") or None
         cadastre_evidence["parcel"] = cadastre_record.get("parcel_code") or None
 
+    # Range half-widths are the median absolute error per confidence level from
+    # the 2026-12-05 backtest (2,000 sales, 2025-11..2026-10; docs/VALUATION_MODEL.md),
+    # so about half of actual sale prices fall inside the shown range. The old
+    # ±5/8/12% ranges contained the actual price in only ~20% of sales.
     if confidence_points >= 5:
         confidence = "high"
         confidence_label = "Augsta"
-        range_percent = 0.05
+        range_percent = 0.15
     elif confidence_points >= 3:
         confidence = "medium"
         confidence_label = "Vidēja"
-        range_percent = 0.08
+        range_percent = 0.20
     else:
         confidence = "low"
         confidence_label = "Zema"
-        range_percent = 0.12
+        range_percent = 0.30
 
     estimated_min = estimated_value * (1.0 - range_percent)
     estimated_max = estimated_value * (1.0 + range_percent)
@@ -1440,7 +1567,8 @@ def valuation(
         "area": area,
         "target_building": target_building,
         "target_varis_code": target_varis_code or None,
-        "selection_method": "hierarchical_geo_recency_v12_vzd_cadastre_index",
+        "selection_method": "hierarchical_geo_recency_v13_time_adjusted",
+        "price_index_quarters": len(price_index),
         "transaction_estimated_value": round(transaction_estimated_value),
         "cadastre_features": cadastre_evidence,
         "ss_market": ss_market,

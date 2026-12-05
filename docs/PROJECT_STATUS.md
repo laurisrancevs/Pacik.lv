@@ -23,6 +23,9 @@ service account. There is no staging environment and no approval gate before pro
 - Apartment valuation: hierarchical comparables (same building → street → 500 m … 5 km),
   recency weighting, outlier trimming, confidence level and range
   (`selection_method = hierarchical_geo_recency_v12_vzd_cadastre_index`).
+- Accuracy measured (2026-12-05, `address-api/backtest.py`, details in `docs/VALUATION_MODEL.md`):
+  v13 (time-adjusted, ancillary-building fix) gives estimates for 94.3% of test sales,
+  MdAPE 18.0%, median bias −4.1%; before: 78.5%, 21.3%, −15.4%.
 - Safety guard: non-residential building returns 422 `building_type_mismatch` (verified on Purvciema iela 38, a school).
 - Cadastre index job `pacik-cadastre-index`: latest execution 2026-12-04 19:36 succeeded
   (four earlier runs failed; superseded).
@@ -40,7 +43,7 @@ service account. There is no staging environment and no approval gate before pro
   "not a certified valuation" disclaimer on the result.
 - SS.COM / market listing layer (code path exists, `market/ss_listings.csv` absent → 0 records).
 - `cadastre/property_features.csv` enrichment (absent → 0 records).
-- Accuracy measurement (no backtest, no MAE / MdAPE figures).
+- Front end sends `city=Rīga` for every address (wrong outside Rīga).
 - Automated tests in the repo (only live smoke checks); staging; rollback procedure; budget alerts.
 - Documentation listed in CLAUDE.md §13 (this file is the first).
 
@@ -89,6 +92,6 @@ service account. There is no staging environment and no approval gate before pro
 
 1. Confirm the next real lead appears in Firestore; move lead storage to an EU location / backend.
 2. Add a staging service and a test step before production deploys.
-3. P1: measure apartment accuracy (time-based backtest), then house and land models.
+3. P1: fix the front end city bug, then house and land models (see VALUATION_MODEL.md next steps).
 4. Reduce API memory/cold start (cadastre index strategy).
 5. P2/P3: multi-step front end with consents and disclaimer; Pipedrive via backend + Secret Manager.

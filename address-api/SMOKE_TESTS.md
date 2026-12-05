@@ -4,7 +4,7 @@ After Cloud Run deploy, run these public API checks:
 
 1. /valuation?q=Purvciema%20iela%2020&area=50&city=Rīga
    - HTTP 200
-   - selection_method = hierarchical_geo_similarity_v3
+   - selection_method = hierarchical_geo_recency_v13_time_adjusted
    - estimated_value > 0
    - comparable_count > 0
    - target_coordinates present
