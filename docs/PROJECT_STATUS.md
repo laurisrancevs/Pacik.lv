@@ -9,8 +9,8 @@ Last updated: 2026-12-05.
 | `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 4 vCPU, 16 GiB, min 0 / max 20 instances, CPU throttled |
 | `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
 
-Firestore rules release `cloud.firestore` → ruleset `643b3366-c053-4764-adac-37a73ee1f4dd`
-(2026-12-05 12:10 UTC). The rules are kept in `firestore.rules`; they are deployed by API call, not by CI.
+Firestore rules release `cloud.firestore` → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`
+(2026-12-05 12:46 UTC; adds optional `landArea`, `landType`; rollback `643b3366-c053-4764-adac-37a73ee1f4dd`). The rules are kept in `firestore.rules`; they are deployed by API call, not by CI.
 
 Both Cloud Run services are rebuilt automatically by Cloud Build triggers on every push to `main`
 (`cloudrun-pacik-address-api-…`, `cloudrun-pacik-lv-…`). There is no staging environment.
@@ -55,10 +55,13 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
   - Per-IP rate limits: `/search` 120/min, `/valuation` 30/min. The site shows a Latvian message on 429.
   - Verified live 2026-12-05 on revision `pacik-address-api-00160-hrx` (commit `4fad976`).
 
+- House and land valuation (2026-12-05): `/valuation` with `property_type=Privātmāja` (+ optional
+  `land_area`) or `Zeme` (+ `land_type` = building/agricultural/forest/other). Comparable-sales models
+  from VZD `zvb_*`/`zv_*` deals; backtest MdAPE 38.5% houses / 39.6% land (high confidence 20.7% / 26.9%).
+  The form asks house area + land area, or land area + land type. See docs/VALUATION_MODEL.md.
+
 ## Not done
 
-- House and land valuation (API returns 422 `unsupported_property_type`). House/land deal files
-  (`zvb_*`, `zv_*`) are in the bucket but not used.
 - Pipedrive integration: no code, and Secret Manager is empty.
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
   the purpose only.
@@ -101,7 +104,7 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 
 ## Tests run (2026-12-05)
 
-- Firebase Rules test API: 17/17 cases (new form, legacy cached form, consent required, removed sale option rejected, unknown submission rejected, no reads/updates). No data written.
+- Firebase Rules test API: 21/21 cases (incl. landArea/landType) (new form, legacy cached form, consent required, removed sale option rejected, unknown submission rejected, no reads/updates). No data written.
 - Browser test of the 3-step flow against the live API, with Firebase writes stubbed: validation messages, payloads, sale and consultation events, and mobile layout at 375 px.
 - Local valuation smoke tests: 7/7, including the Limbaži city case and the school guard.
 - Backtests listed above.
@@ -111,5 +114,5 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 1. Verify the first real lead and its `leadEvents` in Firestore after deploy.
 2. Pipedrive: backend endpoint and API key in Secret Manager (needs the owner's Pipedrive API key, added by him).
 3. Website quality: SEO meta/structured data, performance, accessibility, privacy policy page, rate limiting, close debug endpoints.
-4. Valuation: houses and land; use condition/floor; separate calibration window.
+4. Valuation: use condition/floor; house material; cadastral value zones; separate calibration window.
 5. Cold start / memory: slimmer cadastre lookup.

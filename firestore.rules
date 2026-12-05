@@ -29,7 +29,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly([
           'address', 'propertyType', 'area', 'condition', 'phone', 'sellingTime',
           'createdAt', 'source', 'name', 'email', 'city',
-          'privacyConsent', 'marketingConsent', 'consentVersion'
+          'privacyConsent', 'marketingConsent', 'consentVersion', 'landArea', 'landType'
         ])
         && request.resource.data.keys().hasAll([
           'address', 'propertyType', 'area', 'condition', 'phone', 'createdAt', 'source'
@@ -53,6 +53,8 @@ service cloud.firestore {
         && optionalString(request.resource.data, 'city', 1, 100)
         && optionalString(request.resource.data, 'consentVersion', 1, 40)
         && optionalBool(request.resource.data, 'marketingConsent')
+        && optionalNumber(request.resource.data, 'landArea')
+        && optionalString(request.resource.data, 'landType', 1, 50)
         && (request.resource.data.get('privacyConsent', false) == true
             || 'sellingTime' in request.resource.data)
         && request.resource.data.source == 'PACIK.LV'

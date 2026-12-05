@@ -48,6 +48,7 @@ body.pacik-wizard-open #vertesana .form-shell{width:min(100%,720px);max-height:c
 body.pacik-wizard-open #pacikWizardClose{display:block}
 @media(max-width:520px){body.pacik-wizard-open #vertesana{padding:12px}body.pacik-wizard-open #vertesana .form-shell{max-height:calc(100dvh - 24px)}}
 .progress-bar{height:4px;background:#e3eeec;border-radius:4px;margin:-4px 0 16px;overflow:hidden}.progress-bar span{display:block;height:100%;background:var(--teal2)}.consent{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.45;cursor:pointer}.form-shell .consent input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto;padding:0}.field-error{display:none;background:#fff1f1;color:#8a1c1c;padding:10px 12px;border-radius:10px;font-size:14px;margin-top:12px}.disclaimer{font-size:12px;margin-top:14px}.sale-question{margin-top:22px;text-align:left}.sale-question h3{margin:0 0 4px}.form-shell .sale-question button{margin-top:10px;text-align:left}.form-shell .sale-question button.selected{background:var(--teal2);color:#fff}.form-shell button:disabled{opacity:.75;cursor:default}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+[hidden]{display:none!important}.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -74,8 +75,11 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <button id="pacikWizardClose" type="button" onclick="closePacikWizard()" aria-label="Aizvērt vērtēšanu">✕ Aizvērt</button>
 <div id="step2" role="group" aria-labelledby="step2Title"><div class="progress" aria-live="polite">1. solis no 3 · Īpašums</div><div class="progress-bar"><span style="width:33%"></span></div><h2 id="step2Title">Pastāsti nedaudz par īpašumu</h2><p>Adrese:</p><div id="selectedAddress" class="address-box"></div>
 <label class="sr-only" for="propertyType">Īpašuma tips</label><select id="propertyType"><option value="">Īpašuma tips</option><option value="Dzīvoklis">Dzīvoklis</option><option value="Privātmāja">Privātmāja</option><option value="Zeme">Zeme</option><option value="Komercīpašums">Komercīpašums</option><option value="Cits">Cits</option></select>
-<label class="sr-only" for="area">Platība m²</label><input id="area" type="number" min="1" max="100000" step="0.1" inputmode="decimal" placeholder="Platība m²">
-<label class="sr-only" for="condition">Īpašuma stāvoklis</label><select id="condition"><option value="">Īpašuma stāvoklis</option><option value="Jauns / renovēts">Jauns / renovēts</option><option value="Labs">Labs</option><option value="Vidējs">Vidējs</option><option value="Nepieciešams remonts">Nepieciešams remonts</option></select>
+<label class="sr-only" for="area" id="areaLabel">Platība m²</label><input id="area" type="number" min="1" max="10000000" step="0.1" inputmode="decimal" placeholder="Platība m²">
+<p id="areaHint" class="hint-small" hidden></p>
+<div id="landAreaField" hidden><label class="sr-only" for="landArea">Zemes platība m²</label><input id="landArea" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="Zemes gabala platība m² (ja zināma)"></div>
+<div id="landTypeField" hidden><label class="sr-only" for="landType">Zemes veids</label><select id="landType"><option value="">Zemes veids</option><option value="building">Apbūves zeme</option><option value="agricultural">Lauksaimniecības zeme</option><option value="forest">Meža zeme</option><option value="other">Cita zeme</option></select></div>
+<div id="conditionField"><label class="sr-only" for="condition">Īpašuma stāvoklis</label><select id="condition"><option value="">Īpašuma stāvoklis</option><option value="Jauns / renovēts">Jauns / renovēts</option><option value="Labs">Labs</option><option value="Vidējs">Vidējs</option><option value="Nepieciešams remonts">Nepieciešams remonts</option></select></div>
 <p id="propertyError" class="field-error" role="alert"></p>
 <button type="button" onclick="goToContacts()">Tālāk →</button><button type="button" class="secondary" onclick="backStep()">Atpakaļ</button></div>
 <div id="stepContact" role="group" aria-labelledby="stepContactTitle"><div class="progress" aria-live="polite">2. solis no 3 · Kontakti</div><div class="progress-bar"><span style="width:66%"></span></div><h2 id="stepContactTitle">Tavi kontakti</h2><p>Kontaktus izmantojam, lai sagatavotu tavu vērtējumu un, ja vēlēsies, lai speciālists sazinātos ar tevi par to. Mēs tos nepārdodam.</p>
@@ -170,13 +174,35 @@ function nextStep() {
 }
 function backStep() { closePacikWizard(); }
 
+const LAND_TYPE_LABELS = { building: "Apbūves zeme", agricultural: "Lauksaimniecības zeme", forest: "Meža zeme", other: "Cita zeme" };
+function updatePropertyFields() {
+    const type = document.getElementById("propertyType").value;
+    const isHouse = type === "Privātmāja", isLand = type === "Zeme";
+    const area = document.getElementById("area");
+    area.placeholder = isHouse ? "Mājas platība m²" : isLand ? "Zemes platība m² (1 ha = 10 000 m²)" : "Platība m²";
+    document.getElementById("areaLabel").textContent = area.placeholder;
+    document.getElementById("landAreaField").hidden = !isHouse;
+    document.getElementById("landTypeField").hidden = !isLand;
+    document.getElementById("conditionField").hidden = isLand;
+    const hint = document.getElementById("areaHint");
+    hint.textContent = isHouse ? "Mājas platība — kopējā platība no zemesgrāmatas vai kadastra izziņas."
+        : isLand && document.getElementById("landType").value === "forest" ? "Meža zemes vērtību būtiski ietekmē koksnes krāja, tāpēc tās aprēķins ir orientējošs." : "";
+    hint.hidden = !hint.textContent;
+}
+document.getElementById("propertyType").addEventListener("change", updatePropertyFields);
+document.getElementById("landType").addEventListener("change", updatePropertyFields);
+
 function goToContacts() {
     const propertyType = document.getElementById("propertyType").value;
     const area = Number(document.getElementById("area").value);
     const condition = document.getElementById("condition").value;
+    const isLand = propertyType === "Zeme";
+    const landArea = document.getElementById("landArea").value;
     if (!propertyType) return showError("propertyError", "Lūdzu, izvēlies īpašuma tipu.");
-    if (!(area > 0 && area <= 100000)) return showError("propertyError", "Lūdzu, ievadi platību kvadrātmetros.");
-    if (!condition) return showError("propertyError", "Lūdzu, izvēlies īpašuma stāvokli.");
+    if (!(area > 0 && area <= (isLand ? 10000000 : 100000))) return showError("propertyError", "Lūdzu, ievadi platību kvadrātmetros.");
+    if (propertyType === "Privātmāja" && landArea && !(Number(landArea) > 0 && Number(landArea) <= 10000000)) return showError("propertyError", "Lūdzu, pārbaudi zemes platību.");
+    if (isLand && !document.getElementById("landType").value) return showError("propertyError", "Lūdzu, izvēlies zemes veidu.");
+    if (!isLand && !condition) return showError("propertyError", "Lūdzu, izvēlies īpašuma stāvokli.");
     showError("propertyError", "");
     showStep("stepContact");
 }
@@ -204,7 +230,9 @@ function collectLead() {
         city: city,
         propertyType: document.getElementById("propertyType").value,
         area: Number(document.getElementById("area").value),
-        condition: document.getElementById("condition").value,
+        condition: document.getElementById("propertyType").value === "Zeme" ? "Nav attiecināms" : document.getElementById("condition").value,
+        landArea: document.getElementById("propertyType").value === "Privātmāja" && Number(document.getElementById("landArea").value) > 0 ? Number(document.getElementById("landArea").value) : null,
+        landType: document.getElementById("propertyType").value === "Zeme" ? LAND_TYPE_LABELS[document.getElementById("landType").value] : null,
         phone: phone,
         name: name || null,
         email: email || null,
@@ -241,7 +269,9 @@ async function submitForm() {
             "?q=" + encodeURIComponent(street) +
             "&area=" + encodeURIComponent(lead.area) +
             "&city=" + encodeURIComponent(city) +
-            "&property_type=" + encodeURIComponent(lead.propertyType);
+            "&property_type=" + encodeURIComponent(lead.propertyType) +
+            (lead.landArea ? "&land_area=" + encodeURIComponent(lead.landArea) : "") +
+            (lead.propertyType === "Zeme" ? "&land_type=" + encodeURIComponent(document.getElementById("landType").value) : "");
         const valuationResponse = await fetch(valuationUrl);
         const valuation = await valuationResponse.json();
 
@@ -250,7 +280,8 @@ async function submitForm() {
             const code = detail && detail.code;
             const message =
                 code === "building_type_mismatch" ? "Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām."
-                : code === "unsupported_property_type" ? "Automātiskais vērtējums šobrīd droši atbalsta dzīvokļus. Šim īpašuma tipam vērtību sagatavos mūsu speciālists."
+                : code === "unsupported_property_type" ? "Automātiskais vērtējums šobrīd atbalsta dzīvokļus, privātmājas un zemi. Šim īpašuma tipam vērtību sagatavos mūsu speciālists."
+                : code === "address_not_found" ? "Šo adresi neatradām adrešu reģistrā. Lūdzu, izvēlies adresi no ieteikumu saraksta."
                 : code === "insufficient_comparables" ? "Šai adresei nav pietiekami daudz drošu salīdzināmo darījumu, tāpēc maldinošu cenu nerādām."
                 : code === "rate_limited" ? "Pārāk daudz pieprasījumu īsā laikā. Lūdzu, mēģini vēlreiz pēc minūtes."
                 : "Šobrīd šai adresei automātisku vērtējumu nevaram droši aprēķināt.";
@@ -262,9 +293,11 @@ async function submitForm() {
         document.getElementById("valuationResult").textContent =
             Number(valuation.estimated_min).toLocaleString("lv-LV") + " € – " +
             Number(valuation.estimated_max).toLocaleString("lv-LV") + " €";
-        const perM2 = valuation.average_price_per_m2 ? " Vidēji ~" + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
+        const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
+            ? " Vidēji ~" + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
+            : valuation.average_price_per_m2 ? " Vidēji ~" + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
         document.getElementById("valuationInfo").textContent =
-            "Aprēķins balstīts uz " + valuation.comparable_count + " salīdzināmiem darījumiem, cenas pielāgotas šodienas tirgum." + perM2;
+            "Aprēķins balstīts uz " + valuation.comparable_count + " salīdzināmiem darījumiem, cenas pielāgotas šodienas tirgum." + unitText + (valuation.note ? " " + valuation.note : "");
         const confidenceLabels = { high: "augsta", medium: "vidēja", low: "ierobežota" };
         document.getElementById("valuationMeta").textContent =
             "Aprēķina pārliecība: " + (confidenceLabels[valuation.confidence] || "informatīva") + ".";

@@ -14,6 +14,8 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
+import property_models
+
 
 # --------------------------------------------------
 # CONFIG
@@ -33,7 +35,21 @@ addresses = []
 transactions = []
 ss_listings = []
 price_index = {}
+house_model = None
+land_model = None
 cadastre_features = {}
+
+HOUSE_DEALS_FILE = "transactions/zvb_darijumi_01012016-31102026.csv"
+HOUSE_COORDS_FILE = "transactions/zvb_koordinatas_01012016-31102026.csv"
+LAND_DEALS_FILE = "transactions/zv_darijumi_01012016-31102016 (1).csv"
+LAND_COORDS_FILE = "transactions/zv_vertibu_zonas_un_koordinatas_01012016-31102026.csv"
+
+
+def parse_float(value):
+    try:
+        return float(str(value).strip().replace(" ", "").replace(",", "."))
+    except (TypeError, ValueError):
+        return None
 address_coordinates = {}
 address_coordinates_without_postcode = {}
 
@@ -133,7 +149,7 @@ def time_adjustment_factor(address, sale_date, as_of):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index
+    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model
 
     try:
         client = storage.Client()
@@ -238,6 +254,29 @@ async def lifespan(app: FastAPI):
         logger.info("Ielādēti %s darījumu ieraksti", len(transactions))
         price_index = build_price_index(transactions)
         logger.info("Market price index: %s region-quarters", len(price_index))
+
+        # House and land models. A failure here must not stop apartment valuation.
+        try:
+            address_latlon = {}
+            for row in addresses:
+                lat, lon = parse_float(row.get("DD_N")), parse_float(row.get("DD_E"))
+                std = (row.get("STD", "") or "").casefold().strip()
+                if std and lat and lon:
+                    address_latlon[std] = (lat, lon)
+            with bucket.blob(HOUSE_DEALS_FILE).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
+                    bucket.blob(HOUSE_COORDS_FILE).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
+                house_model = property_models.HouseModel(
+                    property_models.load_house_sales(deals_stream, coords_stream, address_latlon))
+            with bucket.blob(LAND_DEALS_FILE).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
+                    bucket.blob(LAND_COORDS_FILE).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
+                land_model = property_models.LandModel(
+                    property_models.load_land_sales(deals_stream, coords_stream))
+            logger.info("House sales: %s; land sales: %s", house_model.engine.count,
+                        sum(e.count for e in land_model.engines.values()))
+        except Exception:
+            logger.exception("House/land models could not be loaded; apartments keep working")
+            house_model = None
+            land_model = None
 
         # SS.COM market layer is deliberately loaded from a cached canonical CSV.
         # We do not scrape SS.COM on every valuation request: this keeps PACIK fast,
@@ -770,13 +809,115 @@ def building_info(
 # VALUATION
 # --------------------------------------------------
 
+HOUSE_TYPES = {"privātmāja", "privatmaja", "house"}
+LAND_TYPES = {"zeme", "land"}
+
+
+def resolve_address_row(q, city):
+    """City-aware lookup of the address register row for 'street number' + city/parish."""
+    query_address = q.casefold().strip()
+    city_key = city.casefold().strip()
+    for address_row in addresses:
+        std_address = (address_row.get("STD", "") or "").casefold().strip()
+        if not std_address.startswith(query_address + ","):
+            continue
+        parts = [part.strip() for part in std_address.split(",")]
+        if city_key in parts[1:]:
+            return address_row
+    return None
+
+
+def round_value(value):
+    step = 100 if value < 20000 else 500 if value < 200000 else 1000
+    return int(round(value / step) * step)
+
+
+def value_house_or_land(q, area, city, is_house, land_area, land_type):
+    model = house_model if is_house else land_model
+    if model is None:
+        raise HTTPException(status_code=503, detail={"code": "model_unavailable",
+                                                     "message": "Māju un zemes dati nav ielādēti"})
+    if not is_house:
+        land_type = (land_type or "").strip().lower()
+        if land_type not in property_models.LAND_GROUPS:
+            raise HTTPException(status_code=422, detail={"code": "land_type_required",
+                                                         "message": "Norādi zemes veidu."})
+
+    row = resolve_address_row(q, city)
+    lat = parse_float(row.get("DD_N")) if row else None
+    lon = parse_float(row.get("DD_E")) if row else None
+    if not (lat and lon):
+        raise HTTPException(status_code=404, detail={"code": "address_not_found",
+                                                     "message": "Adrese nav atrasta adrešu reģistrā."})
+
+    today = date.today()
+    building = None
+    if is_house:
+        year = wear = None
+        varis_code = (row.get("KODS", "") or "").strip()
+        building = get_building_by_varis_code(varis_code) if varis_code else None
+        if building and "dzīvoj" in f"{building.get('building_name') or ''} {building.get('use_kind') or ''}".casefold():
+            year = parse_float(building.get("exploit_year"))
+            wear = property_models.wear_percent(str(building.get("depreciation") or ""))
+        else:
+            building = None
+        result = model.value(lat, lon, area, land_area, today, year=year, wear=wear)
+        method = "house_comparables_v1"
+    else:
+        result = model.value(lat, lon, land_type, area, today)
+        method = "land_comparables_v1"
+
+    if not result:
+        raise HTTPException(status_code=422, detail={
+            "code": "insufficient_comparables",
+            "message": "Nav pietiekami daudz salīdzināmo darījumu tuvumā."})
+
+    estimate = result["estimated_value"]
+    spread = result["range_percent"]
+    response = {
+        "address": row.get("STD"),
+        "property_type": "Privātmāja" if is_house else "Zeme",
+        "estimated_value": round_value(estimate),
+        "estimated_min": round_value(estimate * (1 - spread)),
+        "estimated_max": round_value(estimate * (1 + spread)),
+        "average_price_per_m2": round(result["unit_price"], 2),
+        "comparable_count": result["comparable_count"],
+        "confidence": result["confidence"],
+        "range_percent": spread,
+        "search_radius_m": result["search_radius_m"],
+        "median_distance_m": result["median_distance_m"],
+        "size_elasticity": result["size_elasticity"],
+        "selection_method": method,
+        "valuation_date": today.isoformat(),
+        "comparables": result["comparables"],
+        "disclaimer": "Automātisks informatīvs aprēķins, nav sertificēts vērtējums.",
+    }
+    if is_house:
+        response["land_area"] = land_area
+        response["target_building"] = building and {
+            "exploit_year": building.get("exploit_year"), "depreciation": building.get("depreciation"),
+            "material": building.get("material"), "area": building.get("area")}
+    else:
+        response["land_type"] = land_type
+        response["average_price_per_ha"] = round(result["unit_price"] * 10000)
+        if land_type == "forest":
+            response["note"] = "Meža vērtību būtiski nosaka koksnes krāja, kuras darījumu datos nav."
+    return response
+
+
 @app.get("/valuation")
 def valuation(
     q: str = Query(min_length=3),
     area: float = Query(gt=0),
     city: str = Query(min_length=2),
-    property_type: str = Query(default="Dzīvoklis")
+    property_type: str = Query(default="Dzīvoklis"),
+    land_area: float | None = Query(default=None, gt=0, le=10_000_000),
+    land_type: str | None = Query(default=None, max_length=20),
 ):
+    kind = property_type.casefold().strip()
+    if kind in HOUSE_TYPES or kind in LAND_TYPES:
+        return value_house_or_land(q, area, city, kind in HOUSE_TYPES, land_area, land_type)
+
     if not transactions:
         raise HTTPException(
             status_code=503,

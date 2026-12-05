@@ -1,7 +1,8 @@
 # PACIK.LV — Valuation model
 
 Last updated: 2026-12-05. Model id: `hierarchical_geo_recency_v13_time_adjusted`.
-Only apartments are supported. Houses, land and commercial properties return 422 `unsupported_property_type`.
+Apartments use the model below. Private houses (`house_comparables_v1`) and land (`land_comparables_v1`)
+are described in "Houses and land". Commercial and other properties return 422 `unsupported_property_type`.
 
 ## Data
 
@@ -116,3 +117,71 @@ No estimate was given for 19 of the 2,000 sales: 10 had too few comparables and 
    refresh to the successor datasets on data.gov.lv ("Darījumi ar telpu grupām", "… ar zemes
    vienībām", "… ar zemes vienībām un būvēm"; check their licences, which should be CC BY 4.0
    with VZD attribution).
+
+## Houses and land
+
+Code: `address-api/property_models.py`. Backtest: `address-api/backtest_property.py`.
+
+### Data
+
+- Houses: VZD `zvb_darijumi_*` (land with buildings, one row per building) and `zvb_koordinatas_*`
+  (WGS84 `DdN/DdE`). A sale is used when the deal holds exactly one house (use code 1110 or 1121),
+  covers one whole parcel and the whole building, and the seller is not a municipality or the state.
+  Ancillary buildings (sheds, garages) may be part of the deal. Price ≥ 3,000 EUR, house area 30–1,500 m²,
+  and 40–8,000 EUR/m². VZD publishes no coordinates for Rīga houses, so they are placed by their
+  address from `aw_eka.csv` (`DD_N/DD_E`). This leaves 41,931 sales.
+- Land: VZD `zv_darijumi_*` and `zv_vertibu_zonas_un_koordinatas_*`. A sale is used when it is a
+  single-row deal of one whole parcel with a non-state, non-municipal seller. Price ≥ 300 EUR,
+  area ≥ 100 m², and 0.005–600 EUR/m². This leaves 127,534 sales. The land type comes from the main purpose
+  code: 01 is agricultural, 02 forest, 06–10 building land, and anything else is "other".
+- The target location is the WGS84 coordinate of the selected address. For houses, the building
+  year and wear come from `buildings.db` when that building is residential.
+
+### Method
+
+1. Search rings: houses at 2, 5, 10, 20 and 40 km. Land rings depend on the type, from 1.5 to 60 km.
+   A ring is used when it holds at least 5 earlier sales of the same segment that pass the size
+   filters: house area ×0.6–1.6 (×0.45–2.2 in the last ring), land area ×0.33–3, and land parcels
+   ×0.4–2.5.
+2. Time adjustment: a quarterly median unit-price index per segment and region (Rīga or other),
+   smoothed over 4 quarters and clamped to 0.6–2.0. Only sales before the valuation date are used.
+3. Weights combine distance, recency and similarity (area; for houses also land area, year and wear).
+   The 25 best-weighted sales are kept.
+4. Size adjustment: unit prices fall with size. A local elasticity of unit price to area is fitted
+   from the comparables, shrunk towards −0.3 and clamped to −0.9…0.1. Every comparable is then moved
+   to the target's size.
+5. The estimate is the weighted median unit price times the area.
+6. Confidence is high with ≥ 10 comparables, an interquartile spread ≤ 0.6 of the median and a
+   median distance ≤ 3 km. It is medium with ≥ 7 comparables and a spread ≤ 1.0, otherwise low.
+   Forest land is always low, because the timber stock is not in the sales data.
+
+Each range equals the median absolute error of its confidence level in the backtest:
+
+| Confidence | Houses | Land |
+|---|---:|---:|
+| High | ±21% | ±27% |
+| Medium | ±41% | ±34% |
+| Low | ±49% | ±50% |
+
+### Backtest (2026-12-05)
+
+Test sales are 2,000 per type, drawn at random from 2025-11-01 to 2026-10-31 (seed 42). Only earlier sales are visible.
+
+| Segment | Sales | Coverage | MdAPE | Median bias | Within ±20% |
+|---|---:|---:|---:|---:|---:|
+| Houses, all | 2,000 | 100% | 38.5% | +1.0% | 29.4% |
+| Houses, Rīga | 130 | 100% | 26.8% | −3.3% | 40.0% |
+| Houses, high confidence | 536 | 100% | 20.7% | +4.0% | 49.3% |
+| Land, all | 2,000 | 99.9% | 39.6% | −1.6% | 28.2% |
+| Land, building | 794 | 99.9% | 41.2% | +8.2% | 28.8% |
+| Land, agricultural | 752 | 100% | 32.1% | −6.9% | 31.1% |
+| Land, forest | 340 | 99.7% | 50.0% | −16.4% | 21.5% |
+| Land, high confidence | 402 | 100% | 26.9% | +6.5% | 39.8% |
+
+Houses and land are much less uniform than apartments. The VZD data does not describe condition,
+finishing, utilities or timber, so errors are about twice the apartment errors. The site shows the wide
+range and offers a specialist consultation. Ideas to improve accuracy:
+- use the user's condition answer;
+- match houses by wall material;
+- use cadastral value zones;
+- use the forest inventory (MVR) for forest land.

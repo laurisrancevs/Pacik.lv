@@ -62,3 +62,65 @@ def test_price_index_and_time_factor(monkeypatch):
 def test_time_factor_is_clamped(monkeypatch):
     monkeypatch.setattr(pacik, "price_index", {("riga", (2016, 0)): 100.0, ("riga", (2026, 2)): 5000.0, ("riga", (2026, 1)): 5000.0})
     assert pacik.time_adjustment_factor("x, Rīga, y", date(2016, 1, 5), date(2026, 11, 1)) == 2.0
+
+
+# --------------------------------------------------
+# HOUSES AND LAND
+# --------------------------------------------------
+
+import property_models as pm
+
+ADDRESS_ROW = {"STD": "Meža iela 5, Ogre, Ogres nov., LV-5001", "KODS": "", "DD_N": "56.8160", "DD_E": "24.6050"}
+
+
+def _sales(segment, n=12, unit=1000.0, area=150.0, land=1200.0):
+    out = []
+    for i in range(n):
+        out.append({"id": f"{segment}{i}", "date": date(2025, 6, 1 + i), "price": unit * area, "area": area,
+                    "land_area": land, "unit_price": unit, "lat": 56.8160 + i * 0.001, "lon": 24.6050,
+                    "address": f"Iela {i}", "region": "other", "year": 1990.0, "wear": 30.0, "wood": False,
+                    "segment": segment})
+    return out
+
+
+@pytest.fixture()
+def models(monkeypatch):
+    monkeypatch.setattr(pacik, "addresses", [ADDRESS_ROW])
+    monkeypatch.setattr(pacik, "house_model", pm.HouseModel(_sales("house")))
+    land = _sales("building", unit=20.0, area=1200.0) + _sales("forest", unit=0.5, area=50000.0)
+    monkeypatch.setattr(pacik, "land_model", pm.LandModel(land))
+
+
+def test_house_valuation(client, models):
+    r = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Ogre",
+                                         "property_type": "Privātmāja", "land_area": 1200})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["selection_method"] == "house_comparables_v1"
+    assert body["estimated_value"] == 150_000
+    assert body["estimated_min"] < body["estimated_value"] < body["estimated_max"]
+    assert body["comparable_count"] == 12
+
+
+def test_land_valuation_requires_type_and_marks_forest_low(client, models):
+    base = {"q": "Meža iela 5", "city": "Ogre", "property_type": "Zeme"}
+    assert client.get("/valuation", params={**base, "area": 1200}).json()["detail"]["code"] == "land_type_required"
+    building = client.get("/valuation", params={**base, "area": 1200, "land_type": "building"}).json()
+    assert building["estimated_value"] == 24_000 and building["average_price_per_ha"] == 200_000
+    forest = client.get("/valuation", params={**base, "area": 50000, "land_type": "forest"}).json()
+    assert forest["confidence"] == "low" and "note" in forest
+
+
+def test_house_wrong_city_and_no_comparables(client, models):
+    r = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Rīga", "property_type": "Privātmāja"})
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "address_not_found"
+    r = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Ogre", "property_type": "Zeme",
+                                         "land_type": "agricultural"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "insufficient_comparables"
+
+
+def test_land_group_mapping():
+    assert pm.land_group("0101") == "agricultural"
+    assert pm.land_group("0201") == "forest"
+    assert pm.land_group("0601") == "building"
+    assert pm.land_group("1201") == "other"
