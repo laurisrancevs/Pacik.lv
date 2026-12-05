@@ -62,7 +62,7 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 
 ## Not done
 
-- Pipedrive integration: no code, and Secret Manager is empty.
+- Pipedrive: code is live (docs/CRM.md), but the secret `pipedrive-api-token` has no version yet, so sync returns `crm_disabled` until the owner adds the token. No commission calculation; no reconciliation job.
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
   the purpose only.
 - Market listings layer (SS.COM): no permission yet (see data sources below).
@@ -112,7 +112,7 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 ## Next tasks
 
 1. Verify the first real lead and its `leadEvents` in Firestore after deploy.
-2. Pipedrive: backend endpoint and API key in Secret Manager (needs the owner's Pipedrive API key, added by him).
+2. Pipedrive: owner adds the API token as a version of secret `pipedrive-api-token`; then one real end-to-end test lead.
 3. Website quality: SEO meta/structured data, performance, accessibility, privacy policy page, rate limiting, close debug endpoints.
 4. Valuation: use condition/floor; house material; cadastral value zones; separate calibration window.
 5. Cold start / memory: slimmer cadastre lookup.
