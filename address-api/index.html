@@ -252,6 +252,7 @@ async function submitForm() {
     try {
         if (typeof window.savePacikSubmission !== "function") throw new Error("Firebase savienojums nav gatavs.");
         pacikState.submissionId = await window.savePacikSubmission(lead);
+        syncLeadToCrm();
     } catch (error) {
         // Lead storage must never block the user's valuation flow.
         console.error("Saglabāšanas kļūda:", error);
@@ -314,6 +315,19 @@ async function submitForm() {
     }
 }
 
+// Ask the server to push the stored lead to the CRM. Fire-and-forget: never blocks the user.
+function syncLeadToCrm(attempt) {
+    attempt = attempt || 1;
+    if (!pacikState.submissionId) return;
+    fetch(PACIK_API + "/api/v1/leads/" + encodeURIComponent(pacikState.submissionId) + "/sync", { method: "POST", keepalive: true })
+        .then(response => response.json())
+        .then(result => {
+            // Another sync for this lead is still running (e.g. the sale answer came fast): retry.
+            if ((result.status === "busy" || result.status === "crm_error") && attempt < 4) setTimeout(() => syncLeadToCrm(attempt + 1), 4000 * attempt);
+        })
+        .catch(error => console.error("CRM sinhronizācijas kļūda:", error));
+}
+
 async function saveLeadEvent(type, sellingTime) {
     const valuation = pacikState.valuation || {};
     try {
@@ -326,6 +340,7 @@ async function saveLeadEvent(type, sellingTime) {
             estimatedMin: typeof valuation.estimated_min === "number" ? valuation.estimated_min : null,
             estimatedMax: typeof valuation.estimated_max === "number" ? valuation.estimated_max : null
         });
+        syncLeadToCrm();
     } catch (error) {
         console.error("Atbildes saglabāšanas kļūda:", error);
     }

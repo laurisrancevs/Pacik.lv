@@ -9,11 +9,12 @@ from collections import deque
 from datetime import datetime, date
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Query, HTTPException, Request
+from fastapi import FastAPI, Query, HTTPException, Request, Path
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
+import crm
 import property_models
 
 
@@ -379,7 +380,7 @@ DEBUG_PATHS = {
 
 # Per-instance sliding window per client IP. Not a global limit across Cloud
 # Run instances, but enough to stop a single client from hammering the API.
-RATE_LIMITS = {"/search": (120, 60.0), "/valuation": (30, 60.0)}
+RATE_LIMITS = {"/search": (120, 60.0), "/valuation": (30, 60.0), "/api/v1/leads": (10, 60.0)}
 _rate_buckets = {}
 
 
@@ -396,11 +397,12 @@ async def guard_requests(request: Request, call_next):
     if path in DEBUG_PATHS and os.getenv("PACIK_DEBUG_ENDPOINTS") != "1":
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
 
-    limit = RATE_LIMITS.get(path)
+    limit_path = "/api/v1/leads" if path.startswith("/api/v1/leads/") else path
+    limit = RATE_LIMITS.get(limit_path)
     if limit:
         max_requests, window = limit
         now = time.monotonic()
-        key = (path, _client_ip(request))
+        key = (limit_path, _client_ip(request))
         bucket = _rate_buckets.setdefault(key, deque())
         while bucket and now - bucket[0] > window:
             bucket.popleft()
@@ -2078,3 +2080,59 @@ def building_material_stats():
     finally:
         con.close()
 
+
+# --------------------------------------------------
+# CRM (PIPEDRIVE)
+# --------------------------------------------------
+
+LAND_TYPE_CODES = {label.casefold(): code for code, label in property_models.LAND_GROUPS.items()}
+_firestore_client = None
+
+
+def firestore_client():
+    global _firestore_client
+    if _firestore_client is None:
+        from google.cloud import firestore
+        _firestore_client = firestore.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT", "pacik-lv"))
+    return _firestore_client
+
+
+def split_address(address):
+    """'Brīvības iela 100, Rīga, LV-1050' -> ('Brīvības iela 100', 'Rīga'); mirrors splitAddress() in index.html."""
+    parts = [part.strip() for part in (address or "").split(",") if part.strip()]
+    if parts and parts[-1].upper().startswith("LV-"):
+        parts.pop()
+    return (parts[0] if parts else (address or "").strip()), (parts[1] if len(parts) > 1 else "Rīga")
+
+
+def value_submission(submission):
+    """Server-side valuation of a stored lead; None when the model gives no estimate."""
+    street, city = split_address(submission.get("address"))
+    try:
+        area = float(submission.get("area") or 0)
+        if len(street) < 3 or area <= 0:
+            return None
+        land_area = submission.get("landArea")
+        land_type = LAND_TYPE_CODES.get((submission.get("landType") or "").casefold())
+        return valuation(q=street, area=area, city=city, property_type=submission.get("propertyType") or "Dzīvoklis",
+                         land_area=float(land_area) if land_area else None, land_type=land_type)
+    except HTTPException:
+        return None
+    except Exception:
+        logger.exception("Server-side valuation for CRM failed")
+        return None
+
+
+@app.post("/api/v1/leads/{submission_id}/sync")
+def sync_lead(submission_id: str = Path(pattern=r"^[A-Za-z0-9]{10,40}$")):
+    """Push a stored website lead (and its sale answer / consultation request) to Pipedrive.
+
+    Safe to call repeatedly: one Pipedrive lead per submission, new events become notes.
+    """
+    try:
+        result = crm.sync_submission(firestore_client(), submission_id, value_submission)
+    except crm.CrmError as error:
+        logger.error("CRM sync failed for a submission: %s", error)
+        return JSONResponse(status_code=502, content={"status": "crm_error"})
+    status_code = 404 if result.get("status") == "not_found" else 200
+    return JSONResponse(status_code=status_code, content=result)
