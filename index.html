@@ -225,13 +225,11 @@ document.getElementById("valuationError").style.display = "none";
 document.getElementById("consultationButton").style.display = "none";
 
 try {
-    const city = "Rīga";
-
-    const addressForValuation = address
-        .replace(/,\\s*Rīga,\\s*LV-\\d{4}$/i, "")
-        .replace(/,\\s*LV-\\d{4}$/i, "")
-        .split(",")[0]
-        .trim();
+    const [addressForValuation, locality] = address
+        .split(",")
+        .map(part => part.trim())
+        .filter(part => part && !/^LV-\d{4}$/i.test(part));
+    const city = locality || "Rīga";
 
     const valuationUrl =
         "https://pacik-address-api-581028202745.europe-west1.run.app/valuation" +
