@@ -2,9 +2,6 @@ name: PACIK Google Cloud Diagnostics
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/gcp-diagnostics.yml']
 
 permissions:
   contents: read
@@ -16,6 +13,9 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
@@ -32,7 +32,7 @@ jobs:
             --project=pacik-lv
 
       - name: Read Cloud Run logs
-        if: always()
+        if: success()
         run: |
           gcloud logging read \
             'resource.type="cloud_run_job" AND resource.labels.job_name="pacik-cadastre-index"' \
