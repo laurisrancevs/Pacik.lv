@@ -1,0 +1,18 @@
+{
+  "hosting": {
+    "site": "pacik-lv",
+    "public": "hosting-public",
+    "ignore": [
+      "**/.*"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "pacik-address-api",
+          "region": "europe-west1"
+        }
+      }
+    ]
+  }
+}
