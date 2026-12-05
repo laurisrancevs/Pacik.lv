@@ -28,4 +28,5 @@ jobs:
         with:
           workload_identity_provider: projects/581028202745/locations/global/workloadIdentityPools/pacik-github/providers/github-actions
           service_account: pacik-github-deploy@pacik-lv.iam.gserviceaccount.com
+      - run: python address-api/import_vzd_market.py
       - run: python address-api/refresh_property_sales.py
