@@ -105,38 +105,47 @@ async def lifespan(app: FastAPI):
         )
 
         # TRANSACTION DATA
-        transactions_blob = bucket.blob(
-            TRANSACTIONS_FILE
-        )
-
-        transactions_raw = transactions_blob.download_as_bytes()
-        transactions_decoded = transactions_raw.decode("utf-16")
-
-        transactions_reader = csv.DictReader(
-            io.StringIO(transactions_decoded),
-            delimiter=","
-        )
-
-        if not transactions_reader.fieldnames:
-            raise ValueError(
-                "Darījumu CSV failā nav atrastas kolonnas"
-            )
-
-        transactions = [
-            row
-            for row in transactions_reader
-            if row
-        ]
-
-        logger.info(
-            "Darījumu CSV kolonnas: %s",
-            transactions_reader.fieldnames
-        )
-
-        logger.info(
-            "Ielādēti %s darījumu ieraksti",
-            len(transactions)
-        )
+        # Prefer the historical VZD apartment dataset; never merge overlapping snapshots.
+        historical_blob = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        transactions = []
+        if historical_blob.exists(client):
+            try:
+                # Stream twice to exclude multi-row deals without retaining the raw CSV.
+                from collections import Counter
+                with historical_blob.open("rt", encoding="utf-8-sig", newline="") as stream:
+                    reader = csv.DictReader(stream)
+                    required = {"DeaId", "ObjType", "Std", "DeaAmount", "FlatTotalArea", "PregShareParts", "PregNrOfShares", "FlatCount"}
+                    if not required.issubset(reader.fieldnames or []):
+                        raise ValueError("Unexpected VZD historical schema")
+                    counts = Counter(row["DeaId"] for row in reader)
+                with historical_blob.open("rt", encoding="utf-8-sig", newline="") as stream:
+                    for row in csv.DictReader(stream):
+                        if (row["ObjType"] != "Dz" or not row["DeaId"]
+                                or counts[row["DeaId"]] != 1
+                                or row["FlatCount"] != "1"
+                                or row["PregShareParts"] != "1"
+                                or row["PregNrOfShares"] != "1"):
+                            continue
+                        transactions.append({
+                            "Adreses standartpieraksts_DTG": row["Std"],
+                            "Darījuma summa_DTG": row["DeaAmount"],
+                            "Dzīvokļa platība_DTG": row["FlatTotalArea"],
+                            "Darījuma datums_DTG": row.get("DeaDate", ""),
+                            "Dzīvojamo telpu skaits_DTG": "",
+                            "Zemākais stāvs_DTG": row.get("PregFloorMin", ""),
+                            "(B) Ekspluatācijas uzsākšanas gads(saraksts)_DTG_Z_E": row.get("BuiExploitYear", ""),
+                            "(B) Ārsienu un karkasu materiāls(saraksts)_DTG_Z_E": row.get("MaterialKind", ""),
+                        })
+                if not transactions:
+                    raise ValueError("No eligible historical apartment sales")
+                logger.info("Historical VZD apartment sales loaded: %s", len(transactions))
+            except Exception:
+                logger.exception("Historical VZD import failed; falling back to legacy data")
+                transactions = []
+        if not transactions:
+            with bucket.blob(TRANSACTIONS_FILE).open("rt", encoding="utf-16", newline="") as stream:
+                transactions = list(csv.DictReader(stream))
+        logger.info("Ielādēti %s darījumu ieraksti", len(transactions))
 
         # SS.COM market layer is deliberately loaded from a cached canonical CSV.
         # We do not scrape SS.COM on every valuation request: this keeps PACIK fast,
@@ -1052,6 +1061,9 @@ def valuation(
             return None
 
         normalized = (address or "").casefold().strip()
+        # VZD transaction addresses may contain an apartment suffix before the city.
+        import re
+        normalized = re.sub(r" - [^,]+(?=,)", "", normalized, count=1)
         coords = address_coordinates.get(normalized)
 
         if coords is None:
