@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
-from property_sales import estimate, key, number
+from property_sales import apartment_snapshots, estimate, key, number
 
 
 # --------------------------------------------------
@@ -100,9 +100,17 @@ async def lifespan(app: FastAPI):
 
         # TRANSACTION DATA
         # Prefer the historical VZD apartment dataset; never merge overlapping snapshots.
-        historical_blob = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        fixed_snapshot = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        try:
+            snapshots = apartment_snapshots(bucket.list_blobs(prefix="transactions/tg_darijumi_"))
+        except Exception:
+            logger.exception("Could not list apartment snapshots")
+            snapshots = []
+        if all(blob.name != fixed_snapshot.name for blob in snapshots):
+            snapshots.append(fixed_snapshot)
+
         transactions = []
-        if historical_blob.exists(client):
+        for historical_blob in snapshots:
             try:
                 # Stream twice to exclude multi-row deals without retaining the raw CSV.
                 from collections import Counter
@@ -132,9 +140,10 @@ async def lifespan(app: FastAPI):
                         })
                 if not transactions:
                     raise ValueError("No eligible historical apartment sales")
-                logger.info("Historical VZD apartment sales loaded: %s", len(transactions))
+                logger.info("Loaded %s apartment sales from %s", len(transactions), historical_blob.name)
+                break
             except Exception:
-                logger.exception("Historical VZD import failed; falling back to legacy data")
+                logger.exception("Could not load VZD apartment data from %s", historical_blob.name)
                 transactions = []
         if not transactions:
             with bucket.blob(TRANSACTIONS_FILE).open("rt", encoding="utf-16", newline="") as stream:

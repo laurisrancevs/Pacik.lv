@@ -12,7 +12,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import app
-from property_sales import COMMON, HOUSE, build_index, current_snapshots, estimate
+from property_sales import COMMON, HOUSE, apartment_snapshots, build_index, current_snapshots, estimate
 
 
 def stream(rows):
@@ -86,6 +86,16 @@ class PropertySalesTests(unittest.TestCase):
         self.assertEqual(sales["house"].name, names[1])
         self.assertEqual(coords["house"].name, names[3])
         self.assertEqual(coords["land"].name, names[5])
+
+    def test_apartment_snapshots_prefer_newest_valid_sales_file(self):
+        names = [
+            "transactions/tg_darijumi_01012016-31122025.csv",
+            "transactions/tg_darijumi_01012016-31012026.csv",
+            "transactions/tg_darijumi_01012016-32012026.csv",
+            "transactions/tg_koordinatas_01012016-31012026.csv",
+        ]
+        snapshots = apartment_snapshots(SimpleNamespace(name=name) for name in names)
+        self.assertEqual([blob.name for blob in snapshots], [names[1], names[0]])
 
     def test_apartment_address_checks_locality(self):
         records = [

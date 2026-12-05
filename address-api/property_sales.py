@@ -20,6 +20,25 @@ SNAPSHOT = re.compile(
 )
 
 
+APARTMENT_SNAPSHOT = re.compile(r"tg_darijumi_\d{8}-(\d{8})\.csv", re.I)
+
+
+def apartment_snapshots(blobs):
+    """Return VZD apartment sale snapshots in newest-first order."""
+    releases = []
+    for blob in blobs:
+        match = APARTMENT_SNAPSHOT.fullmatch(blob.name.rsplit("/", 1)[-1])
+        if not match:
+            continue
+        stamp = match[1]
+        try:
+            end = date(int(stamp[4:]), int(stamp[2:4]), int(stamp[:2]))
+        except ValueError:
+            continue
+        releases.append((end, blob))
+    return [blob for _, blob in sorted(releases, key=lambda release: release[0], reverse=True)]
+
+
 def number(value):
     try:
         result = float(value.strip().replace(" ", "").replace(",", "."))

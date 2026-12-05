@@ -10,11 +10,12 @@ from urllib.request import urlopen
 
 from google.cloud import storage
 
-from property_sales import SNAPSHOT
+from property_sales import APARTMENT_SNAPSHOT, SNAPSHOT
 
 DATASETS = (
     "darijumi-ar-zemes-vienibam-un-buvem",
     "darijumi-ar-zemes-vienibam",
+    "darijumi-ar-telpu-grupam",
 )
 
 
@@ -31,7 +32,7 @@ def csv_resources(dataset):
         url = resource["url"]
         location = urlsplit(url)
         filename = unquote(location.path.rsplit("/", 1)[-1]).lower()
-        if location.scheme == "https" and location.hostname == "data.gov.lv" and SNAPSHOT.fullmatch(filename):
+        if location.scheme == "https" and location.hostname == "data.gov.lv" and (SNAPSHOT.fullmatch(filename) or APARTMENT_SNAPSHOT.fullmatch(filename)):
             urls.append((filename, url))
     if not urls:
         raise ValueError(f"No supported VZD CSV found for {dataset}")

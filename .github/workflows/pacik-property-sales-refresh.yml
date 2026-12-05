@@ -2,8 +2,7 @@ name: PACIK property-sales refresh
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "35 5 * * 1"
+  # The current Workload Identity provider accepts workflow_dispatch on main only.
 
 permissions:
   contents: read
