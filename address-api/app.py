@@ -4,11 +4,13 @@ import logging
 import os
 import sqlite3
 import json
+import time
+from collections import deque
 from datetime import datetime, date
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Query, HTTPException
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, Query, HTTPException, Request
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
@@ -101,11 +103,16 @@ def time_adjustment_factor(address, sale_date, as_of):
     if sale_date is None or not price_index:
         return 1.0
     region = market_region(address)
+    # Reference level: up to two indexed quarters among the four quarters
+    # before the as-of quarter. Never reach further back, or an old quarter
+    # would silently become "today's" market level.
     reference_quarters = []
     quarter = previous_quarter(quarter_of(as_of))
-    while len(reference_quarters) < 2 and quarter[0] >= 2010:
+    for _ in range(4):
         if (region, quarter) in price_index:
             reference_quarters.append(quarter)
+            if len(reference_quarters) == 2:
+                break
         quarter = previous_quarter(quarter)
     if not reference_quarters:
         return 1.0
@@ -318,9 +325,72 @@ app.add_middleware(
 )
 
 
+# --------------------------------------------------
+# DEBUG ENDPOINTS AND RATE LIMITING
+# --------------------------------------------------
+# Diagnostic endpoints expose raw data structure and allow bulk scraping of
+# the transaction set; the public site only uses /search and /valuation.
+# They answer 404 unless PACIK_DEBUG_ENDPOINTS=1 is set on the service.
+DEBUG_PATHS = {
+    "/sample", "/transaction-sample", "/transaction-columns", "/transactions/search",
+    "/building-sample", "/building-info", "/address-coordinate-debug", "/address-debug",
+    "/building-by-code", "/building-by-address", "/building-db-columns",
+    "/building-material-stats",
+}
+
+# Per-instance sliding window per client IP. Not a global limit across Cloud
+# Run instances, but enough to stop a single client from hammering the API.
+RATE_LIMITS = {"/search": (120, 60.0), "/valuation": (30, 60.0)}
+_rate_buckets = {}
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def guard_requests(request: Request, call_next):
+    path = request.url.path
+    if path in DEBUG_PATHS and os.getenv("PACIK_DEBUG_ENDPOINTS") != "1":
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
+    limit = RATE_LIMITS.get(path)
+    if limit:
+        max_requests, window = limit
+        now = time.monotonic()
+        key = (path, _client_ip(request))
+        bucket = _rate_buckets.setdefault(key, deque())
+        while bucket and now - bucket[0] > window:
+            bucket.popleft()
+        if len(bucket) >= max_requests:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": {"code": "rate_limited", "message": "Pārāk daudz pieprasījumu. Lūdzu, mēģini pēc brīža."}},
+                headers={"Retry-After": str(int(window))},
+            )
+        bucket.append(now)
+        if len(_rate_buckets) > 50000:
+            for stale_key in [k for k, v in _rate_buckets.items() if not v or now - v[-1] > window]:
+                _rate_buckets.pop(stale_key, None)
+
+    return await call_next(request)
+
+
+STATIC_CACHE_HEADERS = {"Cache-Control": "public, max-age=604800"}
+
+
 @app.get("/pacik-riga-hero.png", include_in_schema=False)
 def pacik_riga_hero():
-    return FileResponse("/app/pacik-riga-hero.png", media_type="image/png")
+    # Kept for pages cached before the WebP switch.
+    return FileResponse("/app/pacik-riga-hero.png", media_type="image/png", headers=STATIC_CACHE_HEADERS)
+
+
+@app.get("/pacik-riga-hero.webp", include_in_schema=False)
+def pacik_riga_hero_webp():
+    return FileResponse("/app/pacik-riga-hero.webp", media_type="image/webp", headers=STATIC_CACHE_HEADERS)
 
 # --------------------------------------------------
 # HOME

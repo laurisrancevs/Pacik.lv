@@ -9,6 +9,7 @@ COPY app.py .
 COPY cadastre_indexer.py .
 COPY index.html ./index.html
 COPY ["Riga at Blue Hour_ Bridges and Spires.png", "./pacik-riga-hero.png"]
+COPY pacik-riga-hero.webp ./pacik-riga-hero.webp
 
 ENV PORT=8080
 CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT}"]
