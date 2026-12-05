@@ -1,6 +1,6 @@
 # PACIK.LV — Project status
 
-Last updated: 2026-12-05 (P0 audit, read-only; no production changes made).
+Last updated: 2026-12-05 (P0 audit; one production change: Firestore lead rule fix, see risk 1).
 
 ## Version deployed to production
 
@@ -46,13 +46,17 @@ service account. There is no staging environment and no approval gate before pro
 
 ## Blockers and risks (by severity)
 
-1. **CRITICAL — leads are being lost.** The front end writes `name` and `email` to Firestore
-   `submissions`, but the Firestore security rule only allows the keys
+1. **FIXED 2026-12-05 — leads were being lost.** The front end writes `name` and `email` to
+   Firestore `submissions`, but the security rule only allowed the keys
    `address, propertyType, area, condition, phone, sellingTime, createdAt, source`
-   (`hasOnly`). Every submission since the name/email fields were added is rejected; the error
-   is only logged in the browser console. Firestore holds 9 submissions, the newest from
-   2026-10-15. Fix: allow optional `name`/`email` in the rule (or move lead capture to the
-   backend). Needs owner approval (production change).
+   (`hasOnly`), so every submission was rejected (error only in the browser console).
+   Firestore holds 9 submissions, the newest from 2026-10-15; submissions between then and the
+   fix are not recoverable. The rule now lives in `firestore.rules` and allows optional
+   `name` (1–100 chars) and `email` (3–200 chars); all other checks are unchanged.
+   Deployed as ruleset `78a73f6b-c9aa-4f5b-8bcf-b9a3a32f4937` (2026-12-05 11:31 UTC);
+   rollback: point release `cloud.firestore` back to `7b7b6e55-8cf7-456b-934d-28013805ec38`.
+   Verified with the Firebase Rules test API (10 cases, no data written); a real form
+   submission has not been made, to keep test data out of the lead store.
 2. **GDPR:** Firestore database is in `nam5` (USA), holding phone numbers. Location cannot be
    changed in place; plan an EU database (e.g. `eur3`/`europe-west1`) or backend storage.
 3. **Cost / cold start:** each new API instance downloads the 8.6 GB `cadastre.db` into `/tmp`
@@ -83,7 +87,7 @@ service account. There is no staging environment and no approval gate before pro
 
 ## Next tasks
 
-1. Fix the Firestore rule so leads are saved again (owner approval needed).
+1. Confirm the next real lead appears in Firestore; move lead storage to an EU location / backend.
 2. Add a staging service and a test step before production deploys.
 3. P1: measure apartment accuracy (time-based backtest), then house and land models.
 4. Reduce API memory/cold start (cadastre index strategy).

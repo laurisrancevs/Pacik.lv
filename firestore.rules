@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Deployed to Firebase project pacik-lv (release cloud.firestore).
+// Public clients may only create lead submissions; nobody can read, update or delete.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function optionalString(data, key, minSize, maxSize) {
+      return !(key in data)
+        || data[key] == null
+        || (data[key] is string
+            && data[key].size() >= minSize
+            && data[key].size() <= maxSize);
+    }
+
+    match /submissions/{submissionId} {
+      allow create: if
+        request.resource.data.keys().hasOnly([
+          'address',
+          'propertyType',
+          'area',
+          'condition',
+          'phone',
+          'sellingTime',
+          'createdAt',
+          'source',
+          'name',
+          'email'
+        ])
+        && request.resource.data.keys().hasAll([
+          'address',
+          'propertyType',
+          'area',
+          'condition',
+          'phone',
+          'sellingTime',
+          'createdAt',
+          'source'
+        ])
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 5
+        && request.resource.data.address.size() <= 200
+        && request.resource.data.propertyType is string
+        && request.resource.data.propertyType.size() <= 50
+        && request.resource.data.area is number
+        && request.resource.data.area > 0
+        && request.resource.data.area <= 100000
+        && request.resource.data.condition is string
+        && request.resource.data.condition.size() <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 8
+        && request.resource.data.phone.size() <= 30
+        && request.resource.data.sellingTime is string
+        && request.resource.data.sellingTime.size() <= 100
+        && optionalString(request.resource.data, 'name', 1, 100)
+        && optionalString(request.resource.data, 'email', 3, 200)
+        && request.resource.data.source == 'PACIK.LV'
+        && request.resource.data.createdAt == request.time;
+
+      allow read, update, delete: if false;
+    }
+  }
+}
