@@ -730,12 +730,23 @@ def valuation(
 
     query_address = q.casefold().strip()
 
+    # The same street and number exists in many towns ("Rīgas iela 50" is in
+    # 29 settlements), so the address must also match the requested city or
+    # parish. Without a city match we leave the target unresolved rather than
+    # valuing a property in another town.
+    target_address_row = None
+    city_key = city.casefold().strip()
     for address_row in addresses:
         std_address = (address_row.get("STD", "") or "").casefold().strip()
-
-        if std_address.startswith(query_address + ","):
-            target_varis_code = (address_row.get("KODS", "") or "").strip()
+        if not std_address.startswith(query_address + ","):
+            continue
+        parts = [part.strip() for part in std_address.split(",")]
+        if city_key in parts[1:]:
+            target_address_row = address_row
             break
+
+    if target_address_row is not None:
+        target_varis_code = (target_address_row.get("KODS", "") or "").strip()
 
     if target_varis_code:
         target_building = get_building_by_varis_code(target_varis_code)
@@ -1172,12 +1183,10 @@ def valuation(
     # Coordinate indexes are built once during application startup.
     # Lookup is O(1) instead of rebuilding/scanning ~611k addresses per request.
     target_coordinates = None
-
-    for address_row in addresses:
-        std = (address_row.get("STD", "") or "").casefold().strip()
-        if std.startswith(query_address + ","):
-            target_coordinates = address_coordinates.get(std)
-            break
+    if target_address_row is not None:
+        target_coordinates = address_coordinates.get(
+            (target_address_row.get("STD", "") or "").casefold().strip()
+        )
 
     def distance_to_target(address):
         if target_coordinates is None:

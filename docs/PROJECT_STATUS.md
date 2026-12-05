@@ -1,97 +1,103 @@
 # PACIK.LV — Project status
 
-Last updated: 2026-12-05 (P0 audit; one production change: Firestore lead rule fix, see risk 1).
+Last updated: 2026-12-05.
 
 ## Version deployed to production
 
-| Cloud Run service | Revision | Image commit | Resources |
-|---|---|---|---|
-| `pacik-address-api` (site + API) | `pacik-address-api-00157-r5w` (2026-12-05 10:49 UTC) | `efa7a8b` = `main` HEAD | 4 vCPU, 16 GiB, min 0 / max 20 instances, CPU throttled |
-| `pacik-lv` (nginx, static `index.html` from repo root) | `pacik-lv-00167-hzh` | `efa7a8b` | 1 vCPU, 512 MiB |
+| Cloud Run service | Image commit | Resources |
+|---|---|---|
+| `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 4 vCPU, 16 GiB, min 0 / max 20 instances, CPU throttled |
+| `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
 
-Both services are rebuilt automatically by Cloud Build triggers on every push to `main`
-(`cloudrun-pacik-address-api-…`, `cloudrun-pacik-lv-…`), running as the default compute
-service account. There is no staging environment and no approval gate before production.
+Firestore rules release `cloud.firestore` → ruleset `643b3366-c053-4764-adac-37a73ee1f4dd`
+(2026-12-05 12:10 UTC). The rules are kept in `firestore.rules`; they are deployed by API call, not by CI.
+
+Both Cloud Run services are rebuilt automatically by Cloud Build triggers on every push to `main`
+(`cloudrun-pacik-address-api-…`, `cloudrun-pacik-lv-…`). There is no staging environment.
 
 ## Done (verified 2026-12-05)
 
-- Live API answers: `/api` 200, `/search` 200 (~0.7 s), `/valuation` 200 (~0.6 s), `/` serves the site.
-- Data loaded in production: 611,071 addresses; 231,420 eligible apartment deals
-  (historical VZD file `tg_darijumi_01012016-31102026.csv`, multi-object deals and share
-  sales excluded); cadastre SQLite index with 11,910,934 records
-  (building 1.61 M, premise_group 2.11 M, parcel 1.06 M, encumbrance 0.99 M, valuation 6.14 M).
-- Apartment valuation: hierarchical comparables (same building → street → 500 m … 5 km),
-  recency weighting, outlier trimming, confidence level and range
-  (`selection_method = hierarchical_geo_recency_v12_vzd_cadastre_index`).
-- Accuracy measured (2026-12-05, `address-api/backtest.py`, details in `docs/VALUATION_MODEL.md`):
-  v13 (time-adjusted, ancillary-building fix) gives estimates for 94.3% of test sales,
-  MdAPE 18.0%, median bias −4.1%; before: 78.5%, 21.3%, −15.4%.
-- Safety guard: non-residential building returns 422 `building_type_mismatch` (verified on Purvciema iela 38, a school).
-- Cadastre index job `pacik-cadastre-index`: latest execution 2026-12-04 19:36 succeeded
-  (four earlier runs failed; superseded).
-- Front end: home page, address autocomplete, 2-step form, result view; sale-timeframe options
-  are the three approved ones (no "Ja saņemšu labu piedāvājumu").
-- GitHub Actions: daily/production smoke tests (`pacik-smoke-tests.yml`), manual GCP diagnostics
-  via Workload Identity Federation.
+- Live API: `/api`, `/search`, `/valuation`, `/` respond. Data: 611,071 addresses; 231,420 eligible
+  apartment deals; cadastre SQLite index with 11,910,934 records.
+- Apartment valuation `hierarchical_geo_recency_v13_time_adjusted`:
+  - quarterly market price index;
+  - sales-based fallback when the stored building is a shed or garage;
+  - city-aware address match;
+  - honest ranges.
+- Backtest (`address-api/backtest.py`, `docs/VALUATION_MODEL.md`), 2,000 sales from 2025-11 to 2026-10:
+
+  | | Before | Now |
+  |---|---:|---:|
+  | Coverage | 78.5% | 99.0% |
+  | MdAPE | 21.3% | 18.1% |
+  | Median bias | −15.4% | −4.2% |
+  | Actual price in shown range | 18.5% | 49.2% |
+
+- Lead capture fixed. Since 2026-10-15, every submission was rejected by the Firestore rule (see history).
+- Front end, 3 steps with a progress bar:
+  1. Property: type, area, condition.
+  2. Contacts: phone validated and normalised to `+371…`, optional e-mail validated, privacy consent
+     required, marketing consent optional, consent version stored.
+  3. Result: range, comparables, price/m², confidence, disclaimer "not a certified valuation";
+     then the sale question with exactly the three approved options, stored in `leadEvents`
+     with the estimate; consultation requests are also stored.
+- City: the front end sends the settlement or parish from the selected address. It used to send "Rīga" for every address.
+- Home copy as specified: "Uzzini, par cik vari pārdot savu īpašumu!", the subtext and "Uzzināt īpašuma vērtību".
+- GitHub Actions: production smoke tests (on push and daily) and manual GCP diagnostics.
 
 ## Not done
 
 - House and land valuation (API returns 422 `unsupported_property_type`). House/land deal files
-  (`zvb_*`, `zv_*`) are uploaded to the bucket but not used.
-- Pipedrive integration (no code, no secret in Secret Manager — Secret Manager is empty).
-- Multi-step flow as separate views, contact validation, separate privacy/marketing consents,
-  "not a certified valuation" disclaimer on the result.
-- SS.COM / market listing layer (code path exists, `market/ss_listings.csv` absent → 0 records).
-- `cadastre/property_features.csv` enrichment (absent → 0 records).
-- Front end sends `city=Rīga` for every address (wrong outside Rīga).
-- Automated tests in the repo (only live smoke checks); staging; rollback procedure; budget alerts.
-- Documentation listed in CLAUDE.md §13 (this file is the first).
+  (`zvb_*`, `zv_*`) are in the bucket but not used.
+- Pipedrive integration: no code, and Secret Manager is empty.
+- Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
+  the purpose only.
+- Market listings layer (SS.COM): no permission yet (see data sources below).
+- Rooms/floor not collected or used by the model; condition collected but not used.
+- Automated unit tests in CI; staging; budget alerts.
+- Remaining docs from CLAUDE.md §13 (ARCHITECTURE, DATA_SOURCES, DEPLOYMENT, API, SECURITY, ROADMAP, README, CHANGELOG).
 
-## Blockers and risks (by severity)
+## Data sources (checked 2026-12-05)
 
-1. **FIXED 2026-12-05 — leads were being lost.** The front end writes `name` and `email` to
-   Firestore `submissions`, but the security rule only allowed the keys
-   `address, propertyType, area, condition, phone, sellingTime, createdAt, source`
-   (`hasOnly`), so every submission was rejected (error only in the browser console).
-   Firestore holds 9 submissions, the newest from 2026-10-15; submissions between then and the
-   fix are not recoverable. The rule now lives in `firestore.rules` and allows optional
-   `name` (1–100 chars) and `email` (3–200 chars); all other checks are unchanged.
-   Deployed as ruleset `78a73f6b-c9aa-4f5b-8bcf-b9a3a32f4937` (2026-12-05 11:31 UTC);
-   rollback: point release `cloud.firestore` back to `7b7b6e55-8cf7-456b-934d-28013805ec38`.
-   Verified with the Firebase Rules test API (10 cases, no data written); a real form
-   submission has not been made, to keep test data out of the lead store.
-2. **GDPR:** Firestore database is in `nam5` (USA), holding phone numbers. Location cannot be
-   changed in place; plan an EU database (e.g. `eur3`/`europe-west1`) or backend storage.
-3. **Cost / cold start:** each new API instance downloads the 8.6 GB `cadastre.db` into `/tmp`
-   (in-memory filesystem), which is why the service needs 16 GiB. Logs on 2026-12-05 01:24
-   show OOM crashes at the previous 4 GiB limit. Cold starts are slow and expensive; the
-   valuation only uses the cadastre index for evidence metadata (record count and dataset names). Options: query a slimmer
-   index, mount the bucket, or move lookups to a small database.
-4. **Performance:** `/search`, `/valuation`, `/building-*` scan 611 k addresses / 231 k deals
-   linearly per request. Fine at low traffic; will not scale.
-5. **Security:** CORS `*`; no rate limiting; many debug endpoints public
-   (`/address-debug`, `/building-db-columns`, `/transaction-sample`, …); services run as the
-   default compute service account (broad permissions).
-6. **Process:** every push to `main` deploys straight to production (no tests, no staging).
-   The trigger branch filter is the unanchored regex `main`, so any branch whose name
-   contains "main" would also deploy; it should be `^main$`.
-7. Two copies of `index.html` (repo root and `address-api/`) must be kept identical by hand;
-   `address-api/SMOKE_TESTS.md` is outdated (mentions v3 method). Unused 3 MB PNG and JPEG
-   live in `address-api/`.
-8. Budgets: could not be read (Billing Budget API disabled / no permission) — unknown whether
-   any budget alert exists.
+- **VZD open data on data.gov.lv**: CC BY 4.0 with attribution to VZD. This is the legal route for
+  transactions and cadastre data, and it is what PACIK uses. The old NĪTIS market dataset is
+  available only until the end of 2026; plan the move to the successor "Darījumi ar …" datasets.
+- **kadastrs.lv portal**: robots.txt disallows the object pages and blocks AI crawlers. Do not scrape it; use the open data.
+- **cenubanka.lv** (SIA City24): the terms explicitly forbid web scraping, commercial use needs a
+  written agreement, and robots.txt is `Disallow: /`. Its base data is the same VZD data. Not used.
+- **ss.com**: the rules have no explicit scraping ban, but they restrict "obtaining user data", and there is
+  no data API or licence (the `/lv/api/` page is only an embed widget). Use it only with written permission from SS.
+
+## Blockers and risks
+
+1. **GDPR:** Firestore is in `nam5` (USA) and holds phone numbers. Move to an EU location or backend storage.
+2. **Cost / cold start:** each API instance downloads the 8.6 GB `cadastre.db` into in-memory
+   `/tmp`, so it needs 16 GiB and a new revision takes about 3 minutes to start. The valuation only uses
+   it for evidence metadata.
+3. **Performance:** linear scans over 611k addresses and 231k deals per request (0.2–5 s).
+4. **Security:** CORS `*`, no rate limiting, public debug endpoints (`/address-debug`,
+   `/building-db-columns`, `/transaction-sample`, …), default compute service account.
+5. **Process:** push to `main` deploys straight to production; the trigger regex `main` is unanchored.
+6. Two copies of `index.html` (repo root and `address-api/`) must stay identical.
+7. Budget alerts unknown (the Billing Budget API is disabled).
+
+## History
+
+- 2026-12-05: Firestore rule rejected all leads since 2026-10-15. Nine submissions exist, and the
+  ones in between are lost. Rule fixed (ruleset `78a73f6b…`), then extended for consents and
+  `leadEvents` (ruleset `643b3366…`). Rollback: point release `cloud.firestore` at the previous ruleset.
 
 ## Tests run (2026-12-05)
 
-- Live API probes listed under "Done" — all passed.
-- Cloud inventory via `gcloud`: services, revisions, build triggers, builds (last 5 succeeded),
-  job executions, bucket listing (18 objects, 9.4 GiB), Firestore rules and submission count.
-- No unit tests exist to run.
+- Firebase Rules test API: 17/17 cases (new form, legacy cached form, consent required, removed sale option rejected, unknown submission rejected, no reads/updates). No data written.
+- Browser test of the 3-step flow against the live API, with Firebase writes stubbed: validation messages, payloads, sale and consultation events, and mobile layout at 375 px.
+- Local valuation smoke tests: 7/7, including the Limbaži city case and the school guard.
+- Backtests listed above.
 
 ## Next tasks
 
-1. Confirm the next real lead appears in Firestore; move lead storage to an EU location / backend.
-2. Add a staging service and a test step before production deploys.
-3. P1: fix the front end city bug, then house and land models (see VALUATION_MODEL.md next steps).
-4. Reduce API memory/cold start (cadastre index strategy).
-5. P2/P3: multi-step front end with consents and disclaimer; Pipedrive via backend + Secret Manager.
+1. Verify the first real lead and its `leadEvents` in Firestore after deploy.
+2. Pipedrive: backend endpoint and API key in Secret Manager (needs the owner's Pipedrive API key, added by him).
+3. Website quality: SEO meta/structured data, performance, accessibility, privacy policy page, rate limiting, close debug endpoints.
+4. Valuation: houses and land; use condition/floor; separate calibration window.
+5. Cold start / memory: slimmer cadastre lookup.

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Deployed to Firebase project pacik-lv (release cloud.firestore).
-// Public clients may only create lead submissions; nobody can read, update or delete.
+// Public clients may only create lead documents; nobody can read, update or delete.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -13,29 +13,26 @@ service cloud.firestore {
             && data[key].size() <= maxSize);
     }
 
+    function optionalNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function optionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    // Contact + property step. The sale question is answered later, as a leadEvents document.
+    // Payloads from the previous single-step form (with sellingTime, without consent fields)
+    // stay valid so pages cached before a deploy keep working.
     match /submissions/{submissionId} {
       allow create: if
         request.resource.data.keys().hasOnly([
-          'address',
-          'propertyType',
-          'area',
-          'condition',
-          'phone',
-          'sellingTime',
-          'createdAt',
-          'source',
-          'name',
-          'email'
+          'address', 'propertyType', 'area', 'condition', 'phone', 'sellingTime',
+          'createdAt', 'source', 'name', 'email', 'city',
+          'privacyConsent', 'marketingConsent', 'consentVersion'
         ])
         && request.resource.data.keys().hasAll([
-          'address',
-          'propertyType',
-          'area',
-          'condition',
-          'phone',
-          'sellingTime',
-          'createdAt',
-          'source'
+          'address', 'propertyType', 'area', 'condition', 'phone', 'createdAt', 'source'
         ])
         && request.resource.data.address is string
         && request.resource.data.address.size() >= 5
@@ -50,10 +47,43 @@ service cloud.firestore {
         && request.resource.data.phone is string
         && request.resource.data.phone.size() >= 8
         && request.resource.data.phone.size() <= 30
-        && request.resource.data.sellingTime is string
-        && request.resource.data.sellingTime.size() <= 100
+        && optionalString(request.resource.data, 'sellingTime', 0, 100)
         && optionalString(request.resource.data, 'name', 1, 100)
         && optionalString(request.resource.data, 'email', 3, 200)
+        && optionalString(request.resource.data, 'city', 1, 100)
+        && optionalString(request.resource.data, 'consentVersion', 1, 40)
+        && optionalBool(request.resource.data, 'marketingConsent')
+        && (request.resource.data.get('privacyConsent', false) == true
+            || 'sellingTime' in request.resource.data)
+        && request.resource.data.source == 'PACIK.LV'
+        && request.resource.data.createdAt == request.time;
+
+      allow read, update, delete: if false;
+    }
+
+    // Sale-intent answer or consultation request, linked to an existing submission.
+    match /leadEvents/{eventId} {
+      allow create: if
+        request.resource.data.keys().hasOnly([
+          'submissionId', 'type', 'sellingTime', 'estimatedValue', 'estimatedMin',
+          'estimatedMax', 'createdAt', 'source'
+        ])
+        && request.resource.data.keys().hasAll(['submissionId', 'type', 'createdAt', 'source'])
+        && request.resource.data.submissionId is string
+        && request.resource.data.submissionId.size() >= 10
+        && request.resource.data.submissionId.size() <= 40
+        && exists(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId))
+        && request.resource.data.type in ['sale_intent', 'consultation']
+        && (!('sellingTime' in request.resource.data)
+            || request.resource.data.sellingTime == null
+            || request.resource.data.sellingTime in [
+                 'Tikai interesējos',
+                 'Apsveru pārdošanu tuvāko 3–6 mēnešu laikā',
+                 'Vēlos pārdot tuvākajā laikā'
+               ])
+        && optionalNumber(request.resource.data, 'estimatedValue')
+        && optionalNumber(request.resource.data, 'estimatedMin')
+        && optionalNumber(request.resource.data, 'estimatedMax')
         && request.resource.data.source == 'PACIK.LV'
         && request.resource.data.createdAt == request.time;
 

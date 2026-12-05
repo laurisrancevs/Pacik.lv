@@ -55,32 +55,38 @@ Tool: `address-api/backtest.py`. It runs the production `valuation()` function.
   were excluded.
 - No leakage: for each test sale only deals registered strictly before its date are visible, and
   "today" is set to the sale date.
-- City is taken from the deal (see the known issue below).
+- City is taken from the deal, the same way the front end derives it from the selected address.
 
-| Metric (all test sales) | v12 (production before) | + building fix | **v13** |
-|---|---:|---:|---:|
-| Coverage (estimate given) | 78.5% | 94.3% | **94.3%** |
-| Median absolute % error (MdAPE) | 21.3% | 21.4% | **18.0%** |
-| Mean absolute error | 18,072 € | 18,166 € | **15,644 €** |
-| Median bias (estimate vs price) | −15.4% | −14.8% | **−4.1%** |
-| Within ±10% | 27.1% | 27.4% | **31.7%** |
-| Within ±20% | 47.2% | 47.0% | **53.8%** |
+| Metric (all test sales) | v12 (before) | + building fix | v13 (+ time index) | **v13 + city match (live)** |
+|---|---:|---:|---:|---:|
+| Coverage (estimate given) | 78.5% | 94.3% | 94.3% | **99.0%** |
+| Median absolute % error (MdAPE) | 21.3% | 21.4% | 18.0% | **18.1%** |
+| Mean absolute error | 18,072 € | 18,166 € | 15,644 € | **15,153 €** |
+| Median bias (estimate vs price) | −15.4% | −14.8% | −4.1% | **−4.2%** |
+| Within ±10% | 27.1% | 27.4% | 31.7% | **31.3%** |
+| Within ±20% | 47.2% | 47.0% | 53.8% | **53.6%** |
+| Actual price inside shown range | 18.5% | 18.5% | 20.4%¹ | **49.2%** |
 
-v13 results by segment:
+¹ v13 was run before the ranges were widened.
+
+The city match fix makes the target address resolve in the requested city or parish. Before it,
+the first "Rīgas iela 50" in any town was used, because that address exists in 29 settlements.
+
+Results by segment (final column):
 
 | Segment | Sales | MdAPE | Median bias | Within ±20% |
 |---|---:|---:|---:|---:|
-| Rīga | 1,217 | 16.9% | −2.1% | 56.3% |
-| Outside Rīga | 783 | 20.2% | −7.5% | 49.3% |
-| < 50k € | 982 | 20.6% | +4.5% | 48.6% |
-| 50–100k € | 578 | 18.7% | −10.8% | 53.1% |
-| 100–200k € | 342 | 11.3% | −6.3% | 67.5% |
-| ≥ 200k € | 98 | 14.1% | −7.9% | 58.7% |
-| Confidence: high | 1,130 | 15.0% | −3.3% | 61.0% |
-| Confidence: medium | 533 | 21.4% | −6.6% | 46.9% |
-| Confidence: low | 223 | 29.5% | −0.7% | 33.6% |
+| Rīga | 1,217 | 16.9% | −2.2% | 56.3% |
+| Outside Rīga | 783 | 20.2% | −7.4% | 49.3% |
+| < 50k € | 982 | 20.7% | +4.3% | 48.6% |
+| 50–100k € | 578 | 19.0% | −11.1% | 52.8% |
+| 100–200k € | 342 | 11.3% | −6.9% | 67.4% |
+| ≥ 200k € | 98 | 12.8% | −9.8% | 59.8% |
+| Confidence: high | 1,162 | 14.7% | −3.3% | 61.2% |
+| Confidence: medium | 547 | 21.6% | −7.2% | 46.6% |
+| Confidence: low | 272 | 27.1% | −2.2% | 35.3% |
 
-No estimate was given for 114 of the 2,000 sales: 99 had too few comparables and 15 were
+No estimate was given for 19 of the 2,000 sales: 10 had too few comparables and 9 were
 `building_type_mismatch`.
 
 ### Interpretation and limits
@@ -95,10 +101,14 @@ No estimate was given for 114 of the 2,000 sales: 99 had too few comparables and
 
 ## Known issues and next steps
 
-1. The front end always sends `city=Rīga`, so outside Rīga only comparables whose address
-   contains "rīga" are found. Send the real settlement from the selected address instead.
+1. Fixed 2026-12-05: the front end sends the settlement or parish from the selected address,
+   and the API matches the target address within that city.
 2. Fix `buildings.db` at the source: keep the residential building when an address has several,
    instead of relying on the sales-based fallback.
 3. Use the flat's condition, floor and rooms (the form already collects condition).
 4. Calibrate on a separate window. Try a region-level index for large cities.
 5. Rerun the backtest after each model change and update this file.
+6. VZD says the old NĪTIS open dataset stays available only until the end of 2026. Move the
+   refresh to the successor datasets on data.gov.lv ("Darījumi ar telpu grupām", "… ar zemes
+   vienībām", "… ar zemes vienībām un būvēm"; check their licences, which should be CC BY 4.0
+   with VZD attribution).
