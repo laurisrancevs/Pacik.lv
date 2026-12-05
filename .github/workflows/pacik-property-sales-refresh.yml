@@ -1,0 +1,31 @@
+name: PACIK property-sales refresh
+
+on:
+  workflow_dispatch:
+  # The current Workload Identity provider accepts workflow_dispatch on main only.
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: pacik-property-sales-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-index:
+    if: github.ref == 'refs/heads/main' && vars.PACIK_PROPERTY_SALES_REFRESH == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r address-api/requirements.txt
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/581028202745/locations/global/workloadIdentityPools/pacik-github/providers/github-actions
+          service_account: pacik-github-deploy@pacik-lv.iam.gserviceaccount.com
+      - run: python address-api/import_vzd_market.py
+      - run: python address-api/refresh_property_sales.py

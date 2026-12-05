@@ -5,12 +5,14 @@ import os
 import sqlite3
 import json
 from datetime import datetime, date
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
+
+from property_sales import apartment_snapshots, estimate, key, number
 
 
 # --------------------------------------------------
@@ -26,6 +28,8 @@ SS_MARKET_FILE = "market/ss_listings.csv"
 CADASTRE_FEATURES_FILE = "cadastre/property_features.csv"
 CADASTRE_DB_FILE = "cadastre/cadastre.db"
 CADASTRE_DB_PATH = "/tmp/cadastre.db"
+PROPERTY_SALES_DB_FILE = "transactions/property-sales.sqlite"
+PROPERTY_SALES_DB_PATH = "/tmp/property-sales.sqlite"
 
 addresses = []
 transactions = []
@@ -56,21 +60,11 @@ async def lifespan(app: FastAPI):
         logger.info("Buildings DB lejupielādēta")
 
         # ADDRESS DATA
-        address_blob = bucket.blob(FILE)
-        address_raw = address_blob.download_as_bytes()
-        address_decoded = address_raw.decode("utf-8-sig")
-
-        address_reader = csv.DictReader(
-            io.StringIO(address_decoded),
-            delimiter=","
-        )
-
-        if not address_reader.fieldnames:
-            raise ValueError(
-                "Adrešu CSV failā nav atrastas kolonnas"
-            )
-
-        addresses = list(address_reader)
+        with bucket.blob(FILE).open("rt", encoding="utf-8-sig", newline="") as stream:
+            address_reader = csv.DictReader(stream)
+            if not {"STD", "KODS"}.issubset(address_reader.fieldnames or []):
+                raise ValueError("Adrešu CSV failā nav atrastas obligātās kolonnas")
+            addresses = list(address_reader)
 
         logger.info(
             "Ielādēti %s adrešu ieraksti",
@@ -106,9 +100,17 @@ async def lifespan(app: FastAPI):
 
         # TRANSACTION DATA
         # Prefer the historical VZD apartment dataset; never merge overlapping snapshots.
-        historical_blob = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        fixed_snapshot = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        try:
+            snapshots = apartment_snapshots(bucket.list_blobs(prefix="transactions/tg_darijumi_"))
+        except Exception:
+            logger.exception("Could not list apartment snapshots")
+            snapshots = []
+        if all(blob.name != fixed_snapshot.name for blob in snapshots):
+            snapshots.append(fixed_snapshot)
+
         transactions = []
-        if historical_blob.exists(client):
+        for historical_blob in snapshots:
             try:
                 # Stream twice to exclude multi-row deals without retaining the raw CSV.
                 from collections import Counter
@@ -138,9 +140,10 @@ async def lifespan(app: FastAPI):
                         })
                 if not transactions:
                     raise ValueError("No eligible historical apartment sales")
-                logger.info("Historical VZD apartment sales loaded: %s", len(transactions))
+                logger.info("Loaded %s apartment sales from %s", len(transactions), historical_blob.name)
+                break
             except Exception:
-                logger.exception("Historical VZD import failed; falling back to legacy data")
+                logger.exception("Could not load VZD apartment data from %s", historical_blob.name)
                 transactions = []
         if not transactions:
             with bucket.blob(TRANSACTIONS_FILE).open("rt", encoding="utf-16", newline="") as stream:
@@ -206,6 +209,17 @@ async def lifespan(app: FastAPI):
         cadastre_features = {}
         address_coordinates = {}
         address_coordinates_without_postcode = {}
+
+    try:
+        if os.environ.get("PACIK_ENABLE_PROPERTY_SALES") == "1":
+            client.bucket(BUCKET).blob(PROPERTY_SALES_DB_FILE).download_to_filename(
+                PROPERTY_SALES_DB_PATH + ".pending"
+            )
+            with closing(sqlite3.connect(PROPERTY_SALES_DB_PATH + ".pending")) as db:
+                db.execute("SELECT kind, town, district, purpose, sold, price, area, plot, lat, lon FROM sales LIMIT 1")
+            os.replace(PROPERTY_SALES_DB_PATH + ".pending", PROPERTY_SALES_DB_PATH)
+    except Exception:
+        logger.exception("Neizdevās ielādēt māju un zemes darījumu indeksu")
 
     yield
 
@@ -316,6 +330,8 @@ def api_status():
     return {
         "status": "ok",
         "service": "PACIK.LV Address API",
+        "revision": os.getenv("K_REVISION"),
+        "property_sales_available": os.path.isfile(PROPERTY_SALES_DB_PATH),
         "loaded_records": len(addresses),
         "transaction_records": len(transactions),
         "ss_market_records": len(ss_listings),
@@ -615,42 +631,59 @@ def building_info(
 # VALUATION
 # --------------------------------------------------
 
+def valuation_address(q, city):
+    street = key(q)
+    locality = key(city)
+    for row in addresses:
+        std = row.get("STD") or ""
+        parts = std.split(",")
+        if key(parts[0]) == street and locality in {key(part) for part in parts[1:]}:
+            return row
+    return {}
+
+
 @app.get("/valuation")
 def valuation(
     q: str = Query(min_length=3),
-    area: float = Query(gt=0),
+    area: float = Query(gt=0, le=1e8, allow_inf_nan=False),
     city: str = Query(min_length=2),
-    property_type: str = Query(default="Dzīvoklis")
+    property_type: str = Query(default="Dzīvoklis"),
+    district: str = "",
+    land_area: float | None = Query(default=None, gt=0, le=1e8, allow_inf_nan=False),
+    land_use_code: str | None = Query(default=None, pattern=r"^[0-9]{4}$"),
 ):
-    if not transactions:
-        raise HTTPException(
-            status_code=503,
-            detail="Darījumu dati nav ielādēti"
-        )
+    kind = property_type.casefold().strip()
+    if kind in {"privātmāja", "house", "zeme", "land"}:
+        if not os.path.isfile(PROPERTY_SALES_DB_PATH):
+            raise HTTPException(503, detail={"code": "property_sales_unavailable"})
+        house = kind in {"privātmāja", "house"}
+        if (house and land_area is None) or (not house and land_use_code is None):
+            raise HTTPException(422, detail={"code": "missing_property_details"})
+        target = valuation_address(q, city)
+        lat, lon = number(target.get("DD_N")), number(target.get("DD_E"))
+        coords = (lat, lon) if lat and lon and 55 <= lat <= 59 and 20 <= lon <= 29 else None
+        with closing(sqlite3.connect(f"file:{PROPERTY_SALES_DB_PATH}?mode=ro", uri=True)) as db:
+            result = estimate(
+                db, "house" if house else "land", city, district,
+                area, land_area if house else area,
+                (land_use_code or "0601") if house else land_use_code, date.today(),
+                coordinates=coords,
+            )
+        if result is None:
+            raise HTTPException(422, detail={"code": "insufficient_comparables"})
+        return {**result, "query": q, "city": city, "area": area, "data_source": "VZD"}
 
-    # Pašreizējais modelis ir trenēts/veidots no dzīvokļu darījumu laukiem.
-    # Neļaujam māju, zemes vai komercīpašumu ievadi kļūdaini novērtēt kā dzīvokli.
-    if property_type.casefold().strip() not in {"dzīvoklis", "dzivoklis", "apartment"}:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "unsupported_property_type",
-                "message": "Automātiskais modelis šobrīd droši atbalsta dzīvokļus."
-            }
-        )
+    if kind not in {"dzīvoklis", "dzivoklis", "apartment"}:
+        raise HTTPException(422, detail={"code": "unsupported_property_type"})
+
+    if not transactions:
+        raise HTTPException(503, detail="Darījumu dati nav ielādēti")
 
     # Atrodam ēku pēc ievadītās adreses
     target_building = None
-    target_varis_code = ""
-
+    target_address = valuation_address(q, city)
+    target_varis_code = (target_address.get("KODS") or "").strip()
     query_address = q.casefold().strip()
-
-    for address_row in addresses:
-        std_address = (address_row.get("STD", "") or "").casefold().strip()
-
-        if std_address.startswith(query_address + ","):
-            target_varis_code = (address_row.get("KODS", "") or "").strip()
-            break
 
     if target_varis_code:
         target_building = get_building_by_varis_code(target_varis_code)
@@ -1046,15 +1079,7 @@ def valuation(
     # 3. ĢEOGRĀFISKĀ TUVUMA SAGATAVOŠANA
     # --------------------------------------------------
 
-    # Coordinate indexes are built once during application startup.
-    # Lookup is O(1) instead of rebuilding/scanning ~611k addresses per request.
-    target_coordinates = None
-
-    for address_row in addresses:
-        std = (address_row.get("STD", "") or "").casefold().strip()
-        if std.startswith(query_address + ","):
-            target_coordinates = address_coordinates.get(std)
-            break
+    target_coordinates = address_coordinates.get((target_address.get("STD") or "").casefold().strip())
 
     def distance_to_target(address):
         if target_coordinates is None:
@@ -1326,17 +1351,9 @@ def valuation(
         average_price_per_m2 * area
     )
 
-    # Current asking prices are a secondary market-temperature signal, not transactions.
-    # When at least 3 cached comparable SS.COM listings exist, allow only a conservative
-    # correction: 15% influence, capped to +/-8% of the VZD transaction-based estimate.
+    # Keep asking prices visible as a separate signal. Only sales price the property.
     ss_market = collect_ss_market_signal()
     transaction_estimated_value = estimated_value
-    ss_adjustment_percent = 0.0
-    if ss_market:
-        asking_ppm2 = ss_market["median_price_per_m2"]
-        raw_ratio = (asking_ppm2 / average_price_per_m2) - 1.0
-        ss_adjustment_percent = max(-0.08, min(0.08, raw_ratio * 0.15))
-        estimated_value = transaction_estimated_value * (1.0 + ss_adjustment_percent)
 
     # --------------------------------------------------
     # STATISTIKA + UZTICAMĪBA
@@ -1444,7 +1461,7 @@ def valuation(
         "transaction_estimated_value": round(transaction_estimated_value),
         "cadastre_features": cadastre_evidence,
         "ss_market": ss_market,
-        "ss_adjustment_percent": round(ss_adjustment_percent * 100, 2),
+        "ss_adjustment_percent": 0.0,
         "comparable_count": comparable_count,
         "building_comparable_count": building_count,
         "street_comparable_count": street_count,
