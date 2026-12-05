@@ -43,7 +43,17 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
      with the estimate; consultation requests are also stored.
 - City: the front end sends the settlement or parish from the selected address. It used to send "Rīga" for every address.
 - Home copy as specified: "Uzzini, par cik vari pārdot savu īpašumu!", the subtext and "Uzzināt īpašuma vērtību".
-- GitHub Actions: production smoke tests (on push and daily) and manual GCP diagnostics.
+- GitHub Actions:
+  - production smoke tests, on push and daily;
+  - unit tests (`address-api/tests`, pytest) on every push, which also check that both `index.html` copies match;
+  - manual GCP diagnostics.
+- Performance and SEO:
+  - The hero image is a 263 KB WebP (was a 3 MB PNG). It is preloaded and cached for a week.
+  - Meta description, Open Graph, theme colour, favicon and JSON-LD added.
+- Security:
+  - Diagnostic endpoints return 404 unless `PACIK_DEBUG_ENDPOINTS=1`.
+  - Per-IP rate limits: `/search` 120/min, `/valuation` 30/min. The site shows a Latvian message on 429.
+  - Verified live 2026-12-05 on revision `pacik-address-api-00160-hrx` (commit `4fad976`).
 
 ## Not done
 
@@ -75,8 +85,10 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
    `/tmp`, so it needs 16 GiB and a new revision takes about 3 minutes to start. The valuation only uses
    it for evidence metadata.
 3. **Performance:** linear scans over 611k addresses and 231k deals per request (0.2–5 s).
-4. **Security:** CORS `*`, no rate limiting, public debug endpoints (`/address-debug`,
-   `/building-db-columns`, `/transaction-sample`, …), default compute service account.
+4. **Security:**
+   - CORS is still `*` (the final domain is not decided yet).
+   - The rate limit applies per instance, not globally.
+   - Services run as the default compute service account.
 5. **Process:** push to `main` deploys straight to production; the trigger regex `main` is unanchored.
 6. Two copies of `index.html` (repo root and `address-api/`) must stay identical.
 7. Budget alerts unknown (the Billing Budget API is disabled).

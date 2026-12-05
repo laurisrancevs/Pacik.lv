@@ -105,7 +105,11 @@ No estimate was given for 19 of the 2,000 sales: 10 had too few comparables and 
    and the API matches the target address within that city.
 2. Fix `buildings.db` at the source: keep the residential building when an address has several,
    instead of relying on the sales-based fallback.
-3. Use the flat's condition, floor and rooms (the form already collects condition).
+3. Use the flat's condition, floor and rooms (the form already collects condition). Floor effect
+   measured on the backtest: median signed error +0.1% on 1st floors, −4.7% in middle floors and
+   −7.1% on top floors (buildings with 3+ floors). A floor adjustment would gain under
+   1 pp MdAPE, so the form does not ask for the floor yet. Condition is not in the VZD data, so its
+   effect cannot be calibrated from sales.
 4. Calibrate on a separate window. Try a region-level index for large cities.
 5. Rerun the backtest after each model change and update this file.
 6. VZD says the old NĪTIS open dataset stays available only until the end of 2026. Move the
