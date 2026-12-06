@@ -447,7 +447,7 @@ def pacik_riga_hero_webp():
 @app.get("/privatums", response_class=HTMLResponse, include_in_schema=False)
 def privacy_policy():
     return FileResponse("/app/privatums.html", media_type="text/html; charset=utf-8",
-                        headers={"Cache-Control": "public, max-age=3600"})
+                        headers={"Cache-Control": "public, max-age=600"})
 
 
 @app.get("/pacik-share.jpg", include_in_schema=False)

@@ -66,3 +66,6 @@ never committed or pasted into chat.
 - Released with the Hosting REST API (version with only `config`, finalize, release), because the
   Firebase CLI is not installed. `firebase deploy --only hosting` with `firebase.json` gives the same
   result (create an empty `hosting-public/` folder first).
+- The Firebase CDN caches responses that send `Cache-Control: public` (images 7 days, `/privatums`
+  10 minutes). A new hosting release purges the cache: run `fbrelease`-style REST calls (new version
+  with the same config, finalize, release) or `firebase deploy --only hosting`.
