@@ -1,0 +1,55 @@
+# PACIK.LV — Deployment
+
+## Pipeline
+
+1. Work on a feature branch and run the unit tests locally (`pytest`). GitHub Actions `unit-tests.yml`
+   runs them on every push.
+2. Merge (fast-forward) into `main` and push.
+3. Cloud Build triggers deploy only on branch `^main$` (anchored on 2026-12-06):
+   - `cloudrun-pacik-address-api-…` builds `address-api/` and runs `gcloud run services update --image`;
+   - `cloudrun-pacik-lv-…` builds the root nginx image.
+   Env vars, secrets and resources set on the services persist across deploys.
+4. A new API revision takes 3–5 minutes to become ready, because it downloads about 9 GB at start.
+5. Verify:
+   - `GET /health`;
+   - one valuation each for an apartment, a house and land;
+   - `GitHub Actions → PACIK API smoke tests` (also runs daily at 04:17 UTC).
+
+## Rollback
+
+```powershell
+gcloud run revisions list --service=pacik-address-api --region=europe-west1 --limit=5
+gcloud run services update-traffic pacik-address-api --region=europe-west1 --to-revisions=<REVISION>=100
+```
+
+After a rollback, the next push to `main` deploys again. Revert the commit as well.
+
+## Firestore rules
+
+The rules are not deployed by CI.
+1. Test them with the Firebase Rules test API (`projects/pacik-lv:test`).
+2. Create a ruleset and PATCH the release `projects/pacik-lv/releases/cloud.firestore`.
+3. Record the previous ruleset id in PROJECT_STATUS.md for rollback. Rollback means pointing the
+   release back at that id.
+
+Deploy the rules **before** a website change that sends new fields.
+
+## Secrets
+
+The Secret Manager secret `pipedrive-api-token` is read at runtime and re-checked every 5 minutes. A
+new version takes effect without a redeploy. The owner adds versions in the console; secrets are
+never committed or pasted into chat.
+
+## Costs and budget
+
+- Budget "PACIK-LV-monthly": 50 EUR per month on project `pacik-lv`. Email alerts go to billing admins
+  at 50%, 90% and 100% of actual spend, and at 100% of forecast.
+- The main cost driver is Cloud Run instance time at 4 vCPU / 16 GiB. Instances scale to 0 when idle,
+  but each cold start loads all the data.
+- Before scaling traffic, re-estimate costs and consider a slimmer cadastre lookup (ARCHITECTURE.md).
+
+## Not in place yet
+
+- Staging service. Plan: a second Cloud Run service `pacik-address-api-staging` deployed from branch
+  `^staging$` with min 0 instances.
+- Automated data refresh and failure alerts.

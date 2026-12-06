@@ -1,0 +1,20 @@
+# Changelog
+
+## 2026-12-06
+- Pipedrive lead sync (`POST /api/v1/leads/{id}/sync`): person dedupe by phone, HOT/WARM/COLD,
+  notes, follow-up call activity. Verified end to end with the owner's test lead.
+- Deploy triggers anchored to `^main$`. Budget alert at 50 EUR per month.
+- Docs: README, ARCHITECTURE, API, DATA_SOURCES, DEPLOYMENT, SECURITY, ROADMAP, CRM. Draft of the
+  privacy policy.
+
+## 2026-12-05
+- House and land valuation (`house_comparables_v1`, `land_comparables_v1`), with form fields and
+  Firestore rules for `landArea`/`landType`.
+- Apartment model v13:
+  - time-adjusted comparables;
+  - ancillary-building fallback;
+  - city-aware address matching;
+  - calibrated ranges.
+- 3-step form with privacy and marketing consents, the exact sale question, and a consultation request.
+- SEO metadata, WebP hero image, per-IP rate limits, hidden debug endpoints, unit tests in CI.
+- Fixed: the Firestore rule had rejected all leads since 2026-10-15.

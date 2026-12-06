@@ -67,7 +67,7 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 - Pipedrive: no commission calculation; no reconciliation job for leads whose sync failed (docs/CRM.md).
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
   the purpose only.
-- Market listings layer (SS.COM): no permission yet (see data sources below).
+- Market listings layer: SS.COM not pursued (owner decision 2026-12-06).
 - Rooms/floor not collected or used by the model; condition collected but not used.
 - Automated unit tests in CI; staging; budget alerts.
 - Remaining docs from CLAUDE.md §13 (ARCHITECTURE, DATA_SOURCES, DEPLOYMENT, API, SECURITY, ROADMAP, README, CHANGELOG).
