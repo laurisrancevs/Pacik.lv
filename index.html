@@ -48,7 +48,26 @@ body.pacik-wizard-open #vertesana .form-shell{width:min(100%,720px);max-height:c
 body.pacik-wizard-open #pacikWizardClose{display:block}
 @media(max-width:520px){body.pacik-wizard-open #vertesana{padding:12px}body.pacik-wizard-open #vertesana .form-shell{max-height:calc(100dvh - 24px)}}
 .progress-bar{height:4px;background:#e3eeec;border-radius:4px;margin:-4px 0 16px;overflow:hidden}.progress-bar span{display:block;height:100%;background:var(--teal2)}.consent{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.45;cursor:pointer}.form-shell .consent input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto;padding:0}.field-error{display:none;background:#fff1f1;color:#8a1c1c;padding:10px 12px;border-radius:10px;font-size:14px;margin-top:12px}.disclaimer{font-size:12px;margin-top:14px}.sale-question{margin-top:22px;text-align:left}.sale-question h3{margin:0 0 4px}.form-shell .sale-question button{margin-top:10px;text-align:left}.form-shell .sale-question button.selected{background:var(--teal2);color:#fff}.form-shell button:disabled{opacity:.75;cursor:default}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
-[hidden]{display:none!important}.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
+[hidden]{display:none!important}
+.form-shell .done{text-align:center}
+.form-shell .done h2{text-align:center;font-size:27px;margin:0 0 8px}
+.done-lead{font-size:16px;line-height:1.55;max-width:520px;margin:0 auto}
+.done-check{width:76px;height:76px;margin:4px auto 16px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 8px rgba(19,173,157,.08);animation:pacikPop .45s ease-out}
+.done-check svg{width:40px;height:40px;stroke:var(--teal2);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:32;stroke-dashoffset:32;animation:pacikDraw .5s .25s ease-out forwards}
+@keyframes pacikPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes pacikDraw{to{stroke-dashoffset:0}}
+.done-summary{background:#f1f7f5;border-radius:14px;padding:4px 16px;margin:20px 0 18px;text-align:left}
+.done-summary div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:11px 0}
+.done-summary div+div{border-top:1px solid #dde9e6}
+.done-summary span{color:var(--muted);font-size:14px;flex:0 0 auto}
+.done-summary strong{text-align:right;font-size:15px;color:var(--ink)}
+.done-next{text-align:left;margin:0 0 6px}
+.done-next h3{font-size:15px;margin:0 0 6px}
+.done-steps{margin:0;padding:0;list-style:none;counter-reset:pacikStep}
+.done-steps li{counter-increment:pacikStep;display:flex;gap:12px;align-items:center;padding:6px 0;color:var(--ink);font-size:15px}
+.done-steps li::before{content:counter(pacikStep);flex:0 0 26px;height:26px;border-radius:50%;background:var(--teal2);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.form-shell .link-button{background:none;color:var(--muted);font-weight:700;margin-top:4px}
+@media (prefers-reduced-motion: reduce){.done-check{animation:none}.done-check svg{animation:none;stroke-dashoffset:0}}.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -96,8 +115,23 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <button type="button" class="secondary" onclick="answerSale(this, 'Tikai interesējos')">Tikai interesējos</button>
 <button type="button" class="secondary" onclick="answerSale(this, 'Apsveru pārdošanu tuvāko 3–6 mēnešu laikā')">Apsveru pārdošanu tuvāko 3–6 mēnešu laikā</button>
 <button type="button" class="secondary" onclick="answerSale(this, 'Vēlos pārdot tuvākajā laikā')">Vēlos pārdot tuvākajā laikā</button></div>
-<p id="saleThanks" class="result-meta" style="display:none" role="status"></p>
 <button type="button" id="consultationButton" onclick="requestConsultation()">Vēlos bezmaksas speciālista konsultāciju</button></div>
+<div id="stepDone" class="done" role="group" aria-labelledby="doneTitle"><div class="progress" aria-hidden="true">Gatavs</div><div class="progress-bar"><span style="width:100%"></span></div>
+<div class="done-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+<h2 id="doneTitle" tabindex="-1">Paldies!</h2>
+<p id="doneText" class="done-lead"></p>
+<div class="done-summary">
+<div><span>Īpašums</span><strong id="doneAddress"></strong></div>
+<div><span>Orientējošā vērtība</span><strong id="doneValue"></strong></div>
+<div id="donePhoneRow"><span>Sazināsimies pa tālruni</span><strong id="donePhone"></strong></div>
+</div>
+<div id="doneNext" class="done-next"><h3>Kas notiks tālāk</h3><ol class="done-steps">
+<li>Speciālists pārskatīs tavu vērtējumu un līdzīgos darījumus.</li>
+<li>Mēs tev piezvanīsim tuvākajā laikā.</li>
+<li>Bezmaksas konsultācija — bez saistībām.</li></ol></div>
+<button type="button" id="doneConsultation" onclick="requestConsultation()">Vēlos bezmaksas speciālista konsultāciju</button>
+<button type="button" class="secondary" onclick="restartPacik()">Novērtēt citu īpašumu</button>
+<button type="button" class="link-button" onclick="closePacikWizard()">Aizvērt</button></div>
 </div></section>
 
 <section class="section how" id="faq"><div class="wrap"><h2>Biežākie jautājumi</h2><div class="faq"><details><summary>Vai vērtējums ir bez maksas?</summary><p>Jā. Automātiskais PACIK.LV orientējošais vērtējums ir bez maksas un bez saistībām.</p></details><details><summary>Vai tas ir sertificēts vērtējums?</summary><p>Nē. Tas ir automatizēts orientējošs tirgus aprēķins. Vajadzības gadījumā vari pieteikt individuālu konsultāciju.</p></details><details><summary>Uz kādiem datiem balstās aprēķins?</summary><p>Aprēķins izmanto īpašuma un ēkas datus un salīdzina tos ar līdzīgiem nekustamā īpašuma darījumiem.</p></details></div></div></section>
@@ -142,7 +176,7 @@ function splitAddress(address) {
     return { street: parts[0] || address.trim(), city: parts[1] || "Rīga" };
 }
 
-const WIZARD_STEPS = ["step2", "stepContact", "step3"];
+const WIZARD_STEPS = ["step2", "stepContact", "step3", "stepDone"];
 function showStep(id) {
     WIZARD_STEPS.forEach(step => { document.getElementById(step).style.display = step === id ? "block" : "none"; });
     document.getElementById("step1").style.display = "none";
@@ -292,8 +326,7 @@ async function submitForm() {
         pacikState.valuation = valuation;
         window.pacikValuation = valuation;
         document.getElementById("valuationResult").textContent =
-            Number(valuation.estimated_min).toLocaleString("lv-LV") + " € – " +
-            Number(valuation.estimated_max).toLocaleString("lv-LV") + " €";
+            formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max);
         const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
             ? " Vidēji ~" + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
             : valuation.average_price_per_m2 ? " Vidēji ~" + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
@@ -346,25 +379,73 @@ async function saveLeadEvent(type, sellingTime) {
     }
 }
 
+// Rounded for display only; the stored lead keeps the exact model values.
+function roundEur(value) {
+    const step = value < 20000 ? 100 : value < 200000 ? 500 : 1000;
+    return Math.round(value / step) * step;
+}
+function formatEur(value) { return roundEur(Number(value)).toLocaleString("lv-LV") + " €"; }
+
 async function answerSale(button, answer) {
     if (pacikState.saleAnswered) return;
     pacikState.saleAnswered = true;
+    pacikState.saleAnswer = answer;
     document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = true; b.classList.toggle("selected", b === button); });
-    await saveLeadEvent("sale_intent", answer);
-    const thanks = document.getElementById("saleThanks");
-    thanks.textContent = answer === "Tikai interesējos"
-        ? "Paldies! Ja nākotnē apsvērsi pārdošanu, mūsu speciālists labprāt palīdzēs."
-        : "Paldies! Mūsu speciālists sazināsies ar tevi, lai pārrunātu pārdošanas iespējas.";
-    thanks.style.display = "block";
+    await Promise.all([saveLeadEvent("sale_intent", answer), new Promise(r => setTimeout(r, 450))]);
+    showDone();
 }
 
 async function requestConsultation() {
     if (pacikState.consultationRequested) return;
     pacikState.consultationRequested = true;
-    const button = document.getElementById("consultationButton");
-    button.disabled = true;
+    ["consultationButton", "doneConsultation"].forEach(id => { const b = document.getElementById(id); b.disabled = true; b.textContent = "Saglabājam…"; });
     await saveLeadEvent("consultation", null);
-    button.textContent = "Paldies! Speciālists ar tevi sazināsies.";
+    showDone();
+}
+
+function showDone() {
+    const wantsContact = pacikState.consultationRequested || (pacikState.saleAnswer && pacikState.saleAnswer !== "Tikai interesējos");
+    const name = document.getElementById("name").value.trim().split(/\s+/)[0];
+    const valuation = pacikState.valuation;
+    document.getElementById("doneTitle").textContent = wantsContact
+        ? (name ? "Paldies, " + name + "! Mēs ar tevi sazināsimies" : "Paldies! Mēs ar tevi sazināsimies")
+        : (name ? "Paldies, " + name + "!" : "Paldies!");
+    document.getElementById("doneText").textContent = wantsContact
+        ? "Tavs pieteikums ir saņemts. Mūsu nekustamā īpašuma speciālists sazināsies ar tevi tuvākajā laikā, lai pārrunātu vērtējumu un tavas iespējas."
+        : "Tavs vērtējums ir saglabāts. Ja vēlēsies precīzāku vērtējumu vai apsvērsi pārdošanu, mūsu speciālists labprāt palīdzēs — bez maksas un bez saistībām.";
+    document.getElementById("doneAddress").textContent = addressInput.value.trim().replace(/,\s*LV-\d{4}\s*$/i, "");
+    document.getElementById("doneValue").textContent = valuation && valuation.estimated_min
+        ? formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max)
+        : "Sagatavos speciālists";
+    const phone = normalizePhone(document.getElementById("phone").value.trim());
+    document.getElementById("donePhone").textContent = phone || "";
+    document.getElementById("donePhoneRow").hidden = !(wantsContact && phone);
+    document.getElementById("doneNext").hidden = !wantsContact;
+    const consult = document.getElementById("doneConsultation");
+    consult.hidden = wantsContact;
+    consult.disabled = false;
+    consult.textContent = "Vēlos bezmaksas speciālista konsultāciju";
+    // Restart the check-mark animation each time the view opens.
+    const check = document.querySelector("#stepDone .done-check");
+    check.replaceWith(check.cloneNode(true));
+    showStep("stepDone");
+    document.getElementById("doneTitle").focus({ preventScroll: true });
+}
+
+function restartPacik() {
+    Object.assign(pacikState, { submissionId: null, valuation: null, saleAnswered: false, saleAnswer: null, consultationRequested: false });
+    ["area", "landArea", "name", "phone", "email", "propertyType", "condition", "landType"].forEach(id => { document.getElementById(id).value = ""; });
+    document.getElementById("privacyConsent").checked = false;
+    document.getElementById("marketingConsent").checked = false;
+    updatePropertyFields();
+    document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = false; b.classList.remove("selected"); });
+    const consult = document.getElementById("consultationButton");
+    consult.disabled = false;
+    consult.textContent = "Vēlos bezmaksas speciālista konsultāciju";
+    addressInput.value = "";
+    closePacikWizard();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    addressInput.focus({ preventScroll: true });
 }
 </script>
 
