@@ -136,14 +136,14 @@ class Pipedrive:
         """Lead label whose name matches HOT / WARM / COLD (case-insensitive), if the account has it."""
         if self._labels is None:
             self._labels = {(label.get("name") or "").strip().upper(): label.get("id")
-                            for label in (self.call("GET", "/api/v1/leadLabels") or [])}
+                            for label in (self.call("GET", "/v1/leadLabels") or [])}
         return self._labels.get(priority)
 
     def follow_up_type(self):
         """key_string of the 'Follow-up' activity type, else the built-in 'call'."""
         if self._activity_type is None:
             self._activity_type = "call"
-            for item in self.call("GET", "/api/v1/activityTypes") or []:
+            for item in self.call("GET", "/v1/activityTypes") or []:
                 if (item.get("name") or "").strip().casefold() == "follow-up" and item.get("active_flag", True):
                     self._activity_type = item.get("key_string") or "call"
                     break
@@ -153,13 +153,13 @@ class Pipedrive:
         body = {"title": title, "person_id": person_id, "label_ids": label_ids}
         if value:
             body["value"] = {"amount": value, "currency": "EUR"}
-        return self.call("POST", "/api/v1/leads", body)["id"]
+        return self.call("POST", "/v1/leads", body)["id"]
 
     def update_lead(self, lead_id, **fields):
-        return self.call("PATCH", f"/api/v1/leads/{lead_id}", fields)
+        return self.call("PATCH", f"/v1/leads/{lead_id}", fields)
 
     def add_note(self, lead_id, content):
-        return self.call("POST", "/api/v1/notes", {"lead_id": lead_id, "content": content})
+        return self.call("POST", "/v1/notes", {"lead_id": lead_id, "content": content})
 
     def add_activity(self, lead_id, person_id, subject, note):
         return self.call("POST", "/api/v2/activities", {

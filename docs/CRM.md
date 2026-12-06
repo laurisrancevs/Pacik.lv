@@ -6,13 +6,13 @@ Last updated: 2026-12-06. Code: `address-api/crm.py`, endpoint in `address-api/a
 ## Flow
 
 1. The website saves the lead in Firestore `submissions`, then calls
-   `POST /api/v1/leads/{submissionId}/sync`.
+   `POST /v1/leads/{submissionId}/sync`.
 2. When the visitor answers "Vai apsver sava īpašuma pārdošanu?" or asks for a consultation, the site
    writes a `leadEvents` document and calls the same endpoint again.
 3. The server reads the documents itself, so the browser cannot inject CRM data. It values the property
    server-side and then:
    - finds the person by exact phone (`GET /api/v2/persons/search`) or creates one (`POST /api/v2/persons`);
-   - creates one lead per submission (`POST /api/v1/leads`), with value = estimated value in EUR;
+   - creates one lead per submission (`POST /v1/leads`), with value = estimated value in EUR;
    - adds an HTML note with all form fields, the valuation range, confidence and consents;
    - adds a note for each new event;
    - sets the priority:

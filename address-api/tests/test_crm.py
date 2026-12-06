@@ -82,12 +82,12 @@ class FakePipedrive(crm.Pipedrive):
             return {"items": [{"item": {"id": self.existing_person}}] if self.existing_person else []}
         if path == "/api/v2/persons":
             return {"id": 501}
-        if path == "/api/v1/leadLabels":
+        if path == "/v1/leadLabels":
             return [{"id": v, "name": k.title()} for k, v in self.labels.items()]
-        if path == "/api/v1/activityTypes":
+        if path == "/v1/activityTypes":
             return [{"name": "Aukstais zvans", "key_string": "aukstais_zvans"},
                     {"name": "Follow-up", "key_string": "follow_up", "active_flag": True}]
-        if path == "/api/v1/leads" and method == "POST":
+        if path == "/v1/leads" and method == "POST":
             return {"id": "lead-uuid-1"}
         return {}
 
@@ -145,10 +145,10 @@ def test_disabled_without_token(db, monkeypatch):
 def test_first_sync_creates_person_lead_and_note(db):
     pd = FakePipedrive()
     assert sync(db, pd) == {"status": "synced", "priority": None}
-    lead = next(body for m, p, body in pd.calls if p == "/api/v1/leads")
+    lead = next(body for m, p, body in pd.calls if p == "/v1/leads")
     assert lead["title"] == "PACIK.LV — Privātmāja, Liepu iela 3, Valmiera, LV-4201"
     assert lead["person_id"] == 501 and lead["value"] == {"amount": 128000, "currency": "EUR"}
-    note = next(body for m, p, body in pd.calls if p == "/api/v1/notes")
+    note = next(body for m, p, body in pd.calls if p == "/v1/notes")
     assert note["lead_id"] == "lead-uuid-1"
     assert "+37120000000" in note["content"] and "128 000 €" in note["content"] and "1500 m²" in note["content"]
     assert "/api/v2/activities" not in pd.paths()  # no sale answer yet: no call task
@@ -166,7 +166,7 @@ def test_existing_person_is_reused(db):
     pd = FakePipedrive(existing_person=77)
     sync(db, pd)
     assert "/api/v2/persons" not in pd.paths("POST")
-    assert next(body for m, p, body in pd.calls if p == "/api/v1/leads")["person_id"] == 77
+    assert next(body for m, p, body in pd.calls if p == "/v1/leads")["person_id"] == 77
 
 
 def test_sale_answer_sets_priority_label_note_and_activity(db):
@@ -176,7 +176,7 @@ def test_sale_answer_sets_priority_label_note_and_activity(db):
     assert sync(db, pd, now=NOW + timedelta(minutes=5)) == {"status": "synced", "priority": "HOT"}
     patch = next(body for m, p, body in pd.calls if m == "PATCH")
     assert patch["title"].startswith("[HOT] ") and patch["label_ids"] == ["label-hot"]
-    note = next(body for m, p, body in pd.calls if p == "/api/v1/notes")
+    note = next(body for m, p, body in pd.calls if p == "/v1/notes")
     assert "Vēlos pārdot tuvākajā laikā" in note["content"]
     activity = next(body for m, p, body in pd.calls if p == "/api/v2/activities")
     assert activity["type"] == "follow_up" and activity["lead_id"] == "lead-uuid-1"
@@ -202,26 +202,26 @@ def test_missing_labels_fall_back_to_title(db):
     add_event(db, "ev1", type="sale_intent", sellingTime="Apsveru pārdošanu tuvāko 3–6 mēnešu laikā", createdAt=NOW)
     pd = FakePipedrive(labels=())
     sync(db, pd)
-    lead = next(body for m, p, body in pd.calls if p == "/api/v1/leads")
+    lead = next(body for m, p, body in pd.calls if p == "/v1/leads")
     assert lead["title"].startswith("[WARM] ") and lead["label_ids"] == []
 
 
 def test_no_valuation_still_creates_lead(db):
     pd = FakePipedrive()
     sync(db, pd, valuation=None)
-    lead = next(body for m, p, body in pd.calls if p == "/api/v1/leads")
+    lead = next(body for m, p, body in pd.calls if p == "/v1/leads")
     assert "value" not in lead
-    assert "nav aprēķināta" in next(body for m, p, body in pd.calls if p == "/api/v1/notes")["content"]
+    assert "nav aprēķināta" in next(body for m, p, body in pd.calls if p == "/v1/notes")["content"]
 
 
 def test_note_failure_after_lead_never_duplicates_lead(db):
     with pytest.raises(crm.CrmError):
-        sync(db, FakePipedrive(fail_on="/api/v1/notes"))
+        sync(db, FakePipedrive(fail_on="/v1/notes"))
     assert db.data["crmSync"]["sub1234567890"]["status"] == "error"
     pd = FakePipedrive()
     sync(db, pd, now=NOW + timedelta(minutes=1))
-    assert "/api/v1/leads" not in pd.paths("POST")
-    assert "/api/v1/notes" in pd.paths("POST")
+    assert "/v1/leads" not in pd.paths("POST")
+    assert "/v1/notes" in pd.paths("POST")
 
 
 def test_old_or_missing_submission(db):
@@ -239,7 +239,7 @@ def test_note_escapes_html(db):
     db.data["submissions"]["sub1234567890"]["name"] = "<script>alert(1)</script>"
     pd = FakePipedrive()
     sync(db, pd)
-    content = next(body for m, p, body in pd.calls if p == "/api/v1/notes")["content"]
+    content = next(body for m, p, body in pd.calls if p == "/v1/notes")["content"]
     assert "<script>" not in content and "&lt;script&gt;" in content
 
 
