@@ -441,6 +441,12 @@ def pacik_riga_hero():
 def pacik_riga_hero_webp():
     return FileResponse("/app/pacik-riga-hero.webp", media_type="image/webp", headers=STATIC_CACHE_HEADERS)
 
+@app.get("/privatums", response_class=HTMLResponse, include_in_schema=False)
+def privacy_policy():
+    return FileResponse("/app/privatums.html", media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/pacik-share.jpg", include_in_schema=False)
 def pacik_share_image():
     # 1200x630 link preview for Facebook, WhatsApp and others.

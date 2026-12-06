@@ -148,7 +148,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <label class="sr-only" for="name">Vārds</label><input id="name" type="text" maxlength="100" autocomplete="name" placeholder="Vārds (nav obligāti)">
 <label class="sr-only" for="phone">Tālruņa numurs</label><input id="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" placeholder="Tālruņa numurs * (piem. 20000000)">
 <label class="sr-only" for="email">E-pasts</label><input id="email" type="email" maxlength="200" autocomplete="email" placeholder="E-pasts (nav obligāti)">
-<label class="consent"><input id="privacyConsent" type="checkbox"><span>Piekrītu, ka PACIK.LV apstrādā manus datus, lai sagatavotu vērtējumu un sazinātos ar mani par šo pieprasījumu. *</span></label>
+<label class="consent"><input id="privacyConsent" type="checkbox"><span>Piekrītu, ka PACIK.LV apstrādā manus datus, lai sagatavotu vērtējumu un sazinātos ar mani par šo pieprasījumu (<a href="/privatums" target="_blank" rel="noopener">privātuma politika</a>). *</span></label>
 <label class="consent"><input id="marketingConsent" type="checkbox"><span>Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).</span></label>
 <p id="contactError" class="field-error" role="alert"></p>
 <button type="button" id="valuationSubmit" onclick="submitForm()">Uzzināt īpašuma vērtību</button><button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
@@ -186,10 +186,10 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 </div></section>
 
 <section class="section how" id="faq"><div class="wrap"><h2>Biežākie jautājumi</h2><div class="faq"><details><summary>Vai vērtējums ir bez maksas?</summary><p>Jā. Automātiskais PACIK.LV orientējošais vērtējums ir bez maksas un bez saistībām.</p></details><details><summary>Vai tas ir sertificēts vērtējums?</summary><p>Nē. Tas ir automatizēts orientējošs tirgus aprēķins. Vajadzības gadījumā vari pieteikt individuālu konsultāciju.</p></details><details><summary>Uz kādiem datiem balstās aprēķins?</summary><p>Aprēķins izmanto īpašuma un ēkas datus un salīdzina tos ar līdzīgiem nekustamā īpašuma darījumiem.</p></details></div></div></section>
-<footer id="kontakti"><strong>PACIK.LV</strong><br><br>Uzzini sava īpašuma orientējošo tirgus vērtību.</footer>
+<footer id="kontakti"><strong>PACIK.LV</strong><br><br>Uzzini sava īpašuma orientējošo tirgus vērtību.<br><br><a href="mailto:infokeypointrealty@gmail.com" style="color:#d8e2e7">infokeypointrealty@gmail.com</a> · <a href="/privatums" style="color:#d8e2e7">Privātuma politika</a></footer>
 <script>
 const PACIK_API = "https://pacik-address-api-581028202745.europe-west1.run.app";
-const CONSENT_VERSION = "2026-12-05";
+const CONSENT_VERSION = "2026-12-06";
 const addressInput = document.getElementById("address");
 const addressSuggestions = document.getElementById("addressSuggestions");
 const pacikState = { submissionId: null, valuation: null, saleAnswered: false, consultationRequested: false };

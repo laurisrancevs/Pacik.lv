@@ -1,6 +1,6 @@
 # PACIK.LV privātuma politika — MELNRAKSTS
 
-> **Nav publicēts.** Šo tekstu sagatavoja izstrādātājs, nevis jurists. Pirms publicēšanas to jāpārbauda
+> **Publicēts 2026-12-06 kā `/privatums` (`address-api/privatums.html`) ar īpašnieka norādīto vārdu un e-pastu. Jurista pārbaude vēl nav veikta.** Iepriekšējā piezīme: Šo tekstu sagatavoja izstrādātājs, nevis jurists. Pirms publicēšanas to jāpārbauda
 > juristam vai datu aizsardzības speciālistam atbilstoši VDAR (Regula (ES) 2016/679) un Fizisko personu
 > datu apstrādes likumam. Laukumi `[…]` jāaizpilda īpašniekam. Atzīmes **[PĀRBAUDĪT]** norāda faktus,
 > kas vēl jāapstiprina.
