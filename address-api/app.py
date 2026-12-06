@@ -441,6 +441,11 @@ def pacik_riga_hero():
 def pacik_riga_hero_webp():
     return FileResponse("/app/pacik-riga-hero.webp", media_type="image/webp", headers=STATIC_CACHE_HEADERS)
 
+@app.get("/pacik-share.jpg", include_in_schema=False)
+def pacik_share_image():
+    # 1200x630 link preview for Facebook, WhatsApp and others.
+    return FileResponse("/app/pacik-share.jpg", media_type="image/jpeg", headers=STATIC_CACHE_HEADERS)
+
 # --------------------------------------------------
 # HOME
 # --------------------------------------------------

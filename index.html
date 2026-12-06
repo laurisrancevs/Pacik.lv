@@ -4,19 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PACIK.LV — Uzzini, par cik vari pārdot savu īpašumu</title>
-<meta name="description" content="Bezmaksas automātisks dzīvokļa tirgus vērtības aprēķins Latvijā, balstīts uz VZD reģistrētajiem nekustamā īpašuma darījumiem. Rezultāts dažu minūšu laikā.">
+<meta name="description" content="Bezmaksas dzīvokļa, mājas vai zemes tirgus vērtības aprēķins Latvijā. Balstīts uz vairāk nekā 400 000 VZD reģistrētiem darījumiem. Rezultāts 1 minūtē.">
+<link rel="canonical" href="https://pacik-address-api-581028202745.europe-west1.run.app/">
 <meta name="theme-color" content="#071b2c">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="lv_LV">
 <meta property="og:site_name" content="PACIK.LV">
 <meta property="og:title" content="Uzzini, par cik vari pārdot savu īpašumu!">
-<meta property="og:description" content="Saņem bezmaksas sava nekustamā īpašuma tirgus vērtības aprēķinu.">
-<meta property="og:image" content="https://pacik-address-api-581028202745.europe-west1.run.app/pacik-riga-hero.webp">
+<meta property="og:description" content="Bezmaksas dzīvokļa, mājas vai zemes vērtības aprēķins 1 minūtē — balstīts uz reāliem VZD darījumiem.">
+<meta property="og:url" content="https://pacik-address-api-581028202745.europe-west1.run.app/">
+<meta property="og:image" content="https://pacik-address-api-581028202745.europe-west1.run.app/pacik-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PACIK.LV — uzzini, par cik vari pārdot savu īpašumu">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071b2c'/%3E%3Cpath d='M14 34 32 18l18 16v14H14z' fill='none' stroke='%2345d7c2' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="/pacik-riga-hero.webp" type="image/webp" fetchpriority="high">
 <link rel="preconnect" href="https://pacik-address-api-581028202745.europe-west1.run.app">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"PACIK.LV","applicationCategory":"BusinessApplication","operatingSystem":"Any","inLanguage":"lv","description":"Bezmaksas automātisks dzīvokļa tirgus vērtības aprēķins Latvijā, balstīts uz VZD darījumu datiem.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"PACIK.LV","applicationCategory":"BusinessApplication","operatingSystem":"Any","inLanguage":"lv","description":"Bezmaksas automātisks dzīvokļa, mājas un zemes tirgus vērtības aprēķins Latvijā, balstīts uz VZD darījumu datiem.","url":"https://pacik-address-api-581028202745.europe-west1.run.app/","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
 <style>
 :root{--navy:#071b2c;--teal:#45d7c2;--teal2:#13ad9d;--ink:#081426;--muted:#687386;--soft:#effbf8;--white:#fff}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:#fff}
@@ -69,6 +74,35 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 .done-steps li{counter-increment:pacikStep;display:flex;gap:12px;align-items:center;padding:6px 0;color:var(--ink);font-size:15px}
 .done-steps li::before{content:counter(pacikStep);flex:0 0 26px;height:26px;border-radius:50%;background:var(--teal2);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
 .form-shell .link-button{background:none;color:var(--muted);font-weight:700;margin-top:4px}
+.trust{max-width:1180px;margin:-46px auto 0;position:relative;z-index:3;padding:0 28px}
+.trust-grid{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-radius:18px;box-shadow:0 18px 50px rgba(7,27,44,.12);overflow:hidden}
+.trust-item{padding:22px 20px;text-align:center}.trust-item+.trust-item{border-left:1px solid #e8efee}
+.trust-item strong{display:block;font-size:28px;letter-spacing:-.03em;color:var(--navy)}.trust-item strong b{color:var(--teal2)}
+.trust-item span{font-size:13px;color:var(--muted)}
+.trust-source{text-align:center;font-size:12px;color:var(--muted);margin:12px 0 0}
+.estimate{background:linear-gradient(160deg,#f2fbf9,#fff);border:1px solid #e1f1ed;border-radius:18px;padding:22px 20px 18px;margin:14px 0 12px}
+.estimate-label{font-size:13px;font-weight:700;color:var(--teal2);text-transform:uppercase;letter-spacing:.06em}
+.success .estimate h1{font-size:46px;letter-spacing:-.035em;margin:6px 0 2px;color:var(--navy)}
+.range-bar{margin:16px 4px 0}
+.range-track{position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#cdeee8,var(--teal2) 50%,#cdeee8)}
+.range-marker{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;border:4px solid var(--navy);box-shadow:0 3px 10px rgba(7,27,44,.25)}
+.range-ends{display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--muted)}
+.range-ends strong{display:block;font-size:16px;color:var(--ink)}
+.range-ends div:last-child{text-align:right}
+.market{text-align:left;margin:18px 0 6px}
+.market h3{font-size:16px;margin:0 0 4px}
+.market-sub{font-size:13px;margin:0 0 10px}
+.market-map{height:260px;border-radius:14px;overflow:hidden;border:1px solid #e3eeec;background:#eef4f3;z-index:0}
+.market-legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin:8px 0 0}
+.market-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.trend{margin-top:20px}
+.trend svg{width:100%;max-width:560px;height:auto;display:block}
+.trend .bar{fill:#cdeee8}.trend .bar.last{fill:var(--teal2)}
+.trend text{font-size:12px;fill:var(--muted);font-family:inherit}.trend text.val{fill:var(--ink);font-weight:700}
+.trend-change{font-weight:800;color:var(--teal2)}
+.leaflet-popup-content{font-size:13px;line-height:1.45;margin:10px 12px}
+@media(max-width:800px){.trust-grid{grid-template-columns:1fr 1fr}.trust-item:nth-child(3){border-left:0}.trust-item:nth-child(n+3){border-top:1px solid #e8efee}.trust{margin-top:-30px}}
+@media(max-width:520px){.trust{padding:0 18px}.trust-item{padding:16px 10px}.trust-item strong{font-size:22px}.success .estimate h1{font-size:38px}.market-map{height:220px}}
 @media (prefers-reduced-motion: reduce){.done-check{animation:none}.done-check svg{animation:none;stroke-dashoffset:0}}.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
 </style>
 </head>
@@ -82,6 +116,13 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <div class="mini-benefits"><div class="mini"><div class="ico">⚡</div><div><strong>Ātri</strong><span>Rezultāts dažu mirkļu laikā</span></div></div><div class="mini"><div class="ico">▥</div><div><strong>Balstīts tirgus datos</strong><span>Aktuālākie darījumi Latvijā</span></div></div><div class="mini"><div class="ico">♢</div><div><strong>Bezmaksas</strong><span>Bez saistībām</span></div></div></div>
 <div id="step1"><div class="searchbar"><input id="address" type="text" placeholder="Ievadi adresi (piem. Brīvības iela 123, Rīga)"><button onclick="nextStep()">Uzzināt īpašuma vērtību →</button><div id="addressSuggestions"></div></div><div class="hint">Sāc ar adresi — tas aizņem tikai 30 sekundes!</div></div>
 </div></div></section>
+
+<section class="trust" aria-label="Uz kādiem datiem balstāmies"><div class="trust-grid">
+<div class="trust-item"><strong>400 000<b>+</b></strong><span>reālu darījumu datos</span></div>
+<div class="trust-item"><strong>611 000</strong><span>adrešu visā Latvijā</span></div>
+<div class="trust-item"><strong>3</strong><span>īpašumu veidi: dzīvoklis, māja, zeme</span></div>
+<div class="trust-item"><strong>1 <b>min</b></strong><span>līdz rezultātam, bez maksas</span></div>
+</div><p class="trust-source">Dati: Valsts zemes dienesta reģistrētie darījumi 2016–2026</p></section>
 
 <section class="section" id="kapec"><div class="wrap"><h2>Kāpēc izmantot PACIK<b>.LV</b>?</h2><div class="features">
 <div class="feature"><div class="round">⌂</div><h3>Reāls tirgus novērtējums</h3><p>Balstīts uz aktuāliem darījumiem un reāliem tirgus datiem.</p></div>
@@ -111,7 +152,15 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <label class="consent"><input id="marketingConsent" type="checkbox"><span>Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).</span></label>
 <p id="contactError" class="field-error" role="alert"></p>
 <button type="button" id="valuationSubmit" onclick="submitForm()">Uzzināt īpašuma vērtību</button><button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
-<div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2><h1 id="valuationResult">Aprēķinām...</h1><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
+<div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2>
+<div class="estimate"><div class="estimate-label" id="estimateLabel" hidden>Visticamākā vērtība</div><h1 id="valuationResult">Aprēķinām...</h1>
+<div id="rangeBar" class="range-bar" hidden><div class="range-track" aria-hidden="true"><span class="range-marker"></span></div>
+<div class="range-ends"><div><span>Zemākā</span><strong id="rangeMin"></strong></div><div><span>Augstākā</span><strong id="rangeMax"></strong></div></div></div></div><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
+<div id="marketBlock" class="market" hidden>
+<div id="mapSection" hidden><h3>Līdzīgi darījumi tuvumā</h3><p class="market-sub" id="mapSub"></p><div id="marketMap" class="market-map" role="img" aria-label="Karte ar salīdzināmiem darījumiem"></div>
+<div class="market-legend"><span><i style="background:#071b2c"></i>Tavs īpašums</span><span><i style="background:#13ad9d"></i>Pārdots īpašums</span></div></div>
+<div id="trendSection" class="trend" hidden><h3>Cenu tendence apkaimē</h3><p class="market-sub" id="trendSub"></p><div id="trendChart"></div></div>
+</div>
 <p class="disclaimer">Šis ir automātisks informatīvs aprēķins, kas balstīts uz VZD reģistrētajiem darījumiem. Tas nav sertificēta vērtētāja novērtējums.</p>
 <div id="saleQuestion" class="sale-question"><h3>Vai apsver sava īpašuma pārdošanu?</h3>
 <button type="button" class="secondary" onclick="answerSale(this, 'Tikai interesējos')">Tikai interesējos</button>
@@ -299,6 +348,7 @@ async function submitForm() {
     document.getElementById("valuationInfo").textContent = "Salīdzinām īpašumu ar reāliem nekustamā īpašuma darījumiem.";
     document.getElementById("valuationMeta").style.display = "none";
     document.getElementById("rangeNote").hidden = true;
+    resetEstimateView();
     document.getElementById("valuationError").style.display = "none";
 
     try {
@@ -330,8 +380,7 @@ async function submitForm() {
 
         pacikState.valuation = valuation;
         window.pacikValuation = valuation;
-        document.getElementById("valuationResult").textContent =
-            formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max);
+        showEstimate(valuation);
         const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
             ? " Vidēji ~" + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
             : valuation.average_price_per_m2 ? " Vidēji ~" + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
@@ -350,6 +399,7 @@ async function submitForm() {
         rangeNote.append("Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — " +
             rangeFactors + ". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā.");
         rangeNote.hidden = false;
+        renderMarket(valuation.market, lead.propertyType, document.getElementById("landType").value);
     } catch (error) {
         console.error("Vērtēšanas kļūda:", error);
         document.getElementById("valuationResult").textContent = "Nepieciešama individuāla pārbaude";
@@ -360,6 +410,157 @@ async function submitForm() {
         submitButton.disabled = false;
         submitButton.textContent = "Uzzināt īpašuma vērtību";
     }
+}
+
+// --------------------------------------------------
+// RESULT: central value, range bar, map of comparable sales, local price trend
+// --------------------------------------------------
+function resetEstimateView() {
+    ["estimateLabel", "rangeBar", "marketBlock", "mapSection", "trendSection"].forEach(id => { document.getElementById(id).hidden = true; });
+    if (pacikMap) { pacikMap.remove(); pacikMap = null; }
+}
+
+function showEstimate(valuation) {
+    const min = Number(valuation.estimated_min), max = Number(valuation.estimated_max);
+    const value = Number(valuation.estimated_value) || (min + max) / 2;
+    document.getElementById("valuationResult").textContent = "~" + formatEur(value);
+    document.getElementById("rangeMin").textContent = formatEur(min);
+    document.getElementById("rangeMax").textContent = formatEur(max);
+    const share = max > min ? Math.min(92, Math.max(8, (value - min) / (max - min) * 100)) : 50;
+    document.querySelector("#rangeBar .range-marker").style.left = share + "%";
+    document.getElementById("estimateLabel").hidden = false;
+    document.getElementById("rangeBar").hidden = false;
+}
+
+// Farm and forest land is priced per hectare; everything else per m².
+function unitFormatter(propertyType, landType) {
+    const perHa = propertyType === "Zeme" && (landType === "agricultural" || landType === "forest");
+    return perHa
+        ? { label: "€/ha", format: v => Math.round(v * 10000).toLocaleString("lv-LV") + " €/ha" }
+        : { label: "€/m²", format: v => (v < 10 ? v.toLocaleString("lv-LV", { maximumFractionDigits: 2 }) : Math.round(v).toLocaleString("lv-LV")) + " €/m²" };
+}
+
+function renderMarket(market, propertyType, landType) {
+    if (!market) return;
+    const unit = unitFormatter(propertyType, landType);
+    const points = market.comparables || [];
+    const hasMap = market.target && points.length > 0;
+    const trend = market.trend && market.trend.points && market.trend.points.length >= 4 ? market.trend : null;
+    if (!hasMap && !trend) return;
+    document.getElementById("marketBlock").hidden = false;
+    if (hasMap) {
+        document.getElementById("mapSection").hidden = false;
+        document.getElementById("mapSub").textContent = points.length + " salīdzināmi darījumi, uz kuriem balstās aprēķins. Pieskaries punktam, lai redzētu cenu." +
+            (propertyType === "Dzīvoklis" ? "" : " Privātuma dēļ precīzas adreses nerādām.");
+        renderMap(market.target, points, unit).catch(error => {
+            console.error("Kartes kļūda:", error);
+            document.getElementById("mapSection").hidden = true;
+        });
+    }
+    if (trend) renderTrend(trend, unit, propertyType);
+}
+
+const LEAFLET = {
+    css: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", cssHash: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=",
+    js: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", jsHash: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+};
+let leafletLoading = null, pacikMap = null;
+function loadLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (!leafletLoading) {
+        leafletLoading = new Promise((resolve, reject) => {
+            const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: LEAFLET.css, integrity: LEAFLET.cssHash, crossOrigin: "" });
+            const js = Object.assign(document.createElement("script"), { src: LEAFLET.js, integrity: LEAFLET.jsHash, crossOrigin: "" });
+            js.onload = () => resolve(window.L);
+            js.onerror = () => { leafletLoading = null; reject(new Error("Leaflet neielādējās")); };
+            document.head.append(css, js);
+        });
+    }
+    return leafletLoading;
+}
+
+function formatMonth(month) {
+    if (!month) return "";
+    const [year, m] = month.split("-");
+    return m + "." + year;
+}
+
+async function renderMap(target, points, unit) {
+    const L = await loadLeaflet();
+    if (pacikMap) pacikMap.remove();
+    pacikMap = L.map("marketMap", { scrollWheelZoom: false, zoomControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(pacikMap);
+    // Several sales in one building share a position: one marker lists them all.
+    const groups = new Map();
+    points.forEach(p => {
+        const key = p.lat + "," + p.lon;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(p);
+    });
+    const bounds = [[target.lat, target.lon]];
+    groups.forEach(sales => {
+        const popup = document.createElement("div");
+        if (sales[0].address) {
+            const title = document.createElement("strong");
+            title.textContent = sales[0].address;
+            popup.append(title);
+        }
+        sales.forEach(p => {
+            const line = document.createElement("div");
+            line.textContent = [formatMonth(p.month), p.area ? p.area.toLocaleString("lv-LV") + " m²" : "", unit.format(p.price_per_m2)].filter(Boolean).join(" · ");
+            popup.append(line);
+        });
+        L.circleMarker([sales[0].lat, sales[0].lon], { radius: sales.length > 1 ? 9 : 7, color: "#fff", weight: 2, fillColor: "#13ad9d", fillOpacity: .95 })
+            .bindPopup(popup).addTo(pacikMap);
+        bounds.push([sales[0].lat, sales[0].lon]);
+    });
+    L.circleMarker([target.lat, target.lon], { radius: 10, color: "#fff", weight: 3, fillColor: "#071b2c", fillOpacity: 1 })
+        .bindTooltip("Tavs īpašums").addTo(pacikMap);
+    pacikMap.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+    setTimeout(() => pacikMap && pacikMap.invalidateSize(), 200);
+}
+
+function renderTrend(trend, unit, propertyType) {
+    const points = trend.points;
+    const values = points.map(p => p.median_price_per_m2);
+    const max = Math.max(...values);
+    const W = 420, H = 170, top = 24, bottom = 22, gap = 8;
+    const barW = (W - gap * (points.length - 1)) / points.length;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("role", "img");
+    const add = (tag, attrs, text) => {
+        const el = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+        if (text !== undefined) el.textContent = text;
+        svg.append(el);
+        return el;
+    };
+    const short = v => unit.label === "€/ha" ? Math.round(v * 10000 / 100) * 100 : v < 10 ? Number(v.toFixed(2)) : Math.round(v);
+    points.forEach((p, i) => {
+        const h = Math.max(4, (p.median_price_per_m2 / max) * (H - top - bottom));
+        const x = i * (barW + gap), y = H - bottom - h;
+        add("rect", { x: x, y: y, width: barW, height: h, rx: 5, class: "bar" + (i === points.length - 1 ? " last" : "") })
+            .append(Object.assign(document.createElementNS(ns, "title"), { textContent: p.year + ": " + unit.format(p.median_price_per_m2) + " (" + p.count + " darījumi)" }));
+        add("text", { x: x + barW / 2, y: y - 7, "text-anchor": "middle", class: "val" }, short(p.median_price_per_m2).toLocaleString("lv-LV"));
+        add("text", { x: x + barW / 2, y: H - 6, "text-anchor": "middle" }, String(p.year));
+    });
+    const first = points[0], last = points[points.length - 1];
+    const change = Math.round((last.median_price_per_m2 / first.median_price_per_m2 - 1) * 100);
+    svg.setAttribute("aria-label", "Cenu tendence no " + first.year + " līdz " + last.year + ": " + (change > 0 ? "+" : "") + change + "%");
+    const chart = document.getElementById("trendChart");
+    chart.replaceChildren(svg);
+    const what = propertyType === "Privātmāja" ? "privātmāju" : propertyType === "Zeme" ? "zemes" : "dzīvokļu";
+    const sub = document.getElementById("trendSub");
+    sub.replaceChildren();
+    const strong = document.createElement("span");
+    strong.className = "trend-change";
+    strong.textContent = (change > 0 ? "+" : "") + change + "%";
+    sub.append("Mediānā " + what + " cena (" + unit.label + ") " + (trend.radius_m / 1000).toLocaleString("lv-LV") + " km rādiusā. Kopš " + first.year + ". gada: ", strong, ".");
+    document.getElementById("trendSection").hidden = false;
 }
 
 // Ask the server to push the stored lead to the CRM. Fire-and-forget: never blocks the user.
@@ -428,7 +629,7 @@ function showDone() {
         : "Tavs vērtējums ir saglabāts. Ja vēlēsies precīzāku vērtējumu vai apsvērsi pārdošanu, mūsu speciālists labprāt palīdzēs — bez maksas un bez saistībām.";
     document.getElementById("doneAddress").textContent = addressInput.value.trim().replace(/,\s*LV-\d{4}\s*$/i, "");
     document.getElementById("doneValue").textContent = valuation && valuation.estimated_min
-        ? formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max)
+        ? "~" + formatEur(valuation.estimated_value || (valuation.estimated_min + valuation.estimated_max) / 2) + " (" + formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max) + ")"
         : "Sagatavos speciālists";
     const phone = normalizePhone(document.getElementById("phone").value.trim());
     document.getElementById("donePhone").textContent = phone || "";
@@ -456,6 +657,7 @@ function restartPacik() {
     consult.disabled = false;
     consult.textContent = "Vēlos bezmaksas speciālista konsultāciju";
     addressInput.value = "";
+    resetEstimateView();
     closePacikWizard();
     window.scrollTo({ top: 0, behavior: "smooth" });
     addressInput.focus({ preventScroll: true });

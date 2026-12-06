@@ -33,6 +33,7 @@ Every successful response includes these fields:
 - `comparable_count`, `confidence` (`high`/`medium`/`low`);
 - `selection_method`;
 - `comparables` (up to 10, with address, date, price, area and time factor).
+- `market` (or null): `target` {lat, lon}; `comparables` map points {lat, lon, address, month, area, price_per_m2}, where `address` is the building only for apartments (no apartment number) and null for houses and land; `trend` {radius_m, points: [{year, median_price_per_m2, count}]} or null when fewer than 4 years have 5+ sales within 1, 2 or 5 km.
 
 Error codes:
 
