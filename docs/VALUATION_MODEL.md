@@ -104,8 +104,12 @@ No estimate was given for 19 of the 2,000 sales: 10 had too few comparables and 
 
 1. Fixed 2026-12-05: the front end sends the settlement or parish from the selected address,
    and the API matches the target address within that city.
-2. Fix `buildings.db` at the source: keep the residential building when an address has several,
-   instead of relying on the sales-based fallback.
+2. Fixed 2026-12-06: `buildings.db` is rebuilt by `build_buildings_db.py` from VZD `building.zip`. Each
+   address code gets its main building: residential first, then the largest. Before, the last building
+   was kept, often a shed. Of 456,541 address codes, 208,238 changed building and 156,052 became
+   residential; none lost a residential building. Apartment backtest (2,000 sales, seed 42): coverage
+   99.0% → 99.5%, MdAPE 18.1% → 18.2% (no change within noise). The sales-based fallback stays as a
+   safety net.
 3. Use the flat's condition, floor and rooms (the form already collects condition). Floor effect
    measured on the backtest: median signed error +0.1% on 1st floors, −4.7% in middle floors and
    −7.1% on top floors (buildings with 3+ floors). A floor adjustment would gain under

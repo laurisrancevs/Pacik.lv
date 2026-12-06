@@ -7,7 +7,7 @@ Last checked: 2026-12-06.
 | File in bucket `pacik-lv-address-data` | Content | Used by |
 |---|---|---|
 | `aw_eka.csv` | Address register: 611,071 addresses with VARIS code, LKS-92 and WGS84 coordinates | search, all models |
-| `buildings.db` | One building per address code: use, year, floors, material, area, wear | apartments, houses |
+| `buildings.db` | Main building per address code (residential first, then largest): use, year, floors, area, wear. Built by `address-api/build_buildings_db.py` from `building.zip`. The previous version is in `backup/buildings-20261205.db` | apartments, houses |
 | `transactions/TG.csv` (UTF-16) | Apartment deals | apartments |
 | `transactions/tg_darijumi_01012016-31102026.csv` + `tg_koordinatas_…` | Apartment deals and coordinates | apartments (history), backtest |
 | `transactions/zvb_darijumi_01012016-31102026.csv` + `zvb_koordinatas_…` | Deals of land with buildings (one row per building) | houses |
@@ -25,7 +25,10 @@ documented in VALUATION_MODEL.md.
 
 1. Download the new files from data.gov.lv / VZD.
 2. Upload them to the bucket under the same names.
-3. For building or cadastre zips, run the Cloud Run Job `pacik-cadastre-index`.
+3. For building or cadastre zips:
+   - run `python address-api/build_buildings_db.py --zip building.zip --out buildings.db --compare <old>`
+     and upload the result;
+   - run the Cloud Run Job `pacik-cadastre-index`.
 4. Restart the service by deploying a new revision.
 5. Run the backtests (`backtest.py`, `backtest_property.py`) and compare them with VALUATION_MODEL.md.
 

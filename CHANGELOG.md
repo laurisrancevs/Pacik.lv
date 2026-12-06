@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2026-12-06
+- Building table rebuilt: each address gets its main building (residential first, then the largest)
+  instead of a shed. 156k addresses now resolve to a residential building.
+- Final thank-you view after the sale question / consultation request; rounded price ranges.
 - Leads moved to the EU Firestore database `pacik-eu` (europe-west1); all existing documents copied
   and verified. The site and the CRM sync use it. The US copy was deleted with the owner's approval,
   and the old database is locked.
