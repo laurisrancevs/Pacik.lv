@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2026-12-06
-- Privacy policy and site footer: the controller is named "PACIK.LV" (no personal name); contact e-mail changed to infoparcik@gmail.com.
+- Privacy policy and site footer: contact e-mail changed to infoparcik@gmail.com (controller stays "Lauris, PACIK.LV uzturētājs").
 - "Piesakies konsultācijai" now opens a short contacts-only form (name, phone, e-mail, privacy consent). It is stored as a `submissions` document with `kind: "consultation"` (new Firestore rule shape) and synced to Pipedrive as a WARM lead "Konsultācija, <name>" with a call activity and no valuation.
 - Weekly automatic refresh of the VZD deal files (Cloud Scheduler `pacik-data-refresh`, manifest in the bucket). Cold start ~45 s: the 8.6 GB cadastre DB is no longer loaded; service resized to 2 vCPU / 6 GiB, timeout 900 s. CORS limited to the site's origins; security headers.
 - Fixed: "Piesakies konsultācijai" showed an empty thank-you view. It now starts the normal flow and records the consultation request automatically. Inline address error instead of a pop-up, Enter submits the address, Escape closes the form. Apartment valuation of an address not in the VZD register now says "address not found".
