@@ -16,6 +16,7 @@ from google.cloud import storage
 
 import crm
 import market
+import retention
 import property_models
 
 
@@ -2181,3 +2182,35 @@ def sync_lead(submission_id: str = Path(pattern=r"^[A-Za-z0-9]{10,40}$")):
         return JSONResponse(status_code=502, content={"status": "crm_error"})
     status_code = 404 if result.get("status") == "not_found" else 200
     return JSONResponse(status_code=status_code, content=result)
+
+
+# --------------------------------------------------
+# DATA RETENTION (privacy policy: leads deleted 24 months after last contact)
+# --------------------------------------------------
+
+def _verify_scheduler(request: Request):
+    """Only Cloud Scheduler's own service account may run the retention job (Google-signed OIDC token)."""
+    invoker = os.environ.get("RETENTION_INVOKER")
+    audience = os.environ.get("RETENTION_AUDIENCE")
+    if not invoker or not audience:
+        raise HTTPException(status_code=404, detail="Not Found")
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+    try:
+        claims = id_token.verify_oauth2_token(header[7:], google_requests.Request(), audience=audience)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    if claims.get("email") != invoker or not claims.get("email_verified"):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+
+@app.post("/internal/retention", include_in_schema=False)
+def run_retention(request: Request, dry_run: bool = False):
+    _verify_scheduler(request)
+    token = crm.api_token()
+    report = retention.run(firestore_client(), client=crm.Pipedrive(token) if token else None, dry_run=dry_run)
+    logger.info("Retention run: %s", json.dumps(report))
+    return report

@@ -133,3 +133,12 @@ def test_house_valuation_includes_market_context(client, models):
     assert ctx["target"] == {"lat": 56.816, "lon": 24.605}
     assert len(ctx["comparables"]) == 10 and all(p["address"] is None for p in ctx["comparables"])
     assert ctx["trend"] is None  # all test sales are in one year
+
+
+def test_retention_endpoint_is_closed(client, monkeypatch):
+    monkeypatch.delenv("RETENTION_INVOKER", raising=False)
+    assert client.post("/internal/retention").status_code == 404
+    monkeypatch.setenv("RETENTION_INVOKER", "scheduler@example.iam.gserviceaccount.com")
+    monkeypatch.setenv("RETENTION_AUDIENCE", "https://example.run.app/internal/retention")
+    assert client.post("/internal/retention").status_code == 401
+    assert client.post("/internal/retention", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401

@@ -47,7 +47,9 @@ CREATING_TIMEOUT_S = 120
 
 
 class CrmError(Exception):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 # --------------------------------------------------
@@ -113,7 +115,7 @@ class Pipedrive:
                 payload = json.loads(response.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as error:
             # Never log the request headers (token); the path and status are enough.
-            raise CrmError(f"Pipedrive {method} {path} -> HTTP {error.code}") from None
+            raise CrmError(f"Pipedrive {method} {path} -> HTTP {error.code}", status=error.code) from None
         except urllib.error.URLError as error:
             raise CrmError(f"Pipedrive {method} {path} unreachable: {error.reason}") from None
         if not payload.get("success", False):
