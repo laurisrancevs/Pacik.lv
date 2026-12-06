@@ -307,10 +307,15 @@ async def lifespan(app: FastAPI):
             logger.exception("Neizdevās ielādēt SS.COM tirgus kešu; VZD modelis turpina strādāt")
             ss_listings = []
 
-        # Canonical VZD cadastral index built from the four official XML ZIPs.
+        # Canonical VZD cadastral index built from the four official XML ZIPs (8.6 GB).
+        # Valuations only report how many records it holds, so it is off by default:
+        # downloading it added ~2 minutes to every cold start and ~9 GB of memory.
+        # Set LOAD_CADASTRE_DB=1 to load it again.
         try:
             cad_db_blob = bucket.blob(CADASTRE_DB_FILE)
-            if cad_db_blob.exists(client):
+            if os.environ.get("LOAD_CADASTRE_DB") != "1":
+                logger.info("Kadastra SQLite indekss netiek ielādēts (LOAD_CADASTRE_DB nav 1)")
+            elif cad_db_blob.exists(client):
                 cad_db_blob.download_to_filename(CADASTRE_DB_PATH)
                 logger.info("Kadastra SQLite indekss ielādēts")
             elif os.path.exists(CADASTRE_DB_PATH):
