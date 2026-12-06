@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Weekly automatic refresh of the VZD deal files (Cloud Scheduler `pacik-data-refresh`, manifest in the bucket). Cold start ~45 s: the 8.6 GB cadastre DB is no longer loaded; service resized to 2 vCPU / 6 GiB, timeout 900 s. CORS limited to the site's origins; security headers.
 - Fixed: "Piesakies konsultācijai" showed an empty thank-you view. It now starts the normal flow and records the consultation request automatically. Inline address error instead of a pop-up, Enter submits the address, Escape closes the form. Apartment valuation of an address not in the VZD register now says "address not found".
 - Site published at https://pacik.lv (Firebase Hosting → Cloud Run); www.pacik.lv redirects there once its DNS record exists. Canonical, Open Graph and JSON-LD URLs use pacik.lv. Privacy policy: removed the "we do not sell data" line.
 - Monthly lead retention job (24 months after last contact, Firestore + unconverted Pipedrive leads), Cloud Scheduler with OIDC. INFO logs now reach Cloud Logging.

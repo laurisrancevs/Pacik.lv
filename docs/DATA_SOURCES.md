@@ -21,23 +21,30 @@ houses, so they are placed by address.
 The deal filters (whole shares, single objects, non-municipal sellers, price and area bounds) are
 documented in VALUATION_MODEL.md.
 
-## Refresh (manual today)
+## Refresh
 
-1. Download the new files from data.gov.lv / VZD.
-2. Upload them to the bucket under the same names.
-3. For building or cadastre zips:
-   - run `python address-api/build_buildings_db.py --zip building.zip --out buildings.db --compare <old>`
-     and upload the result;
-   - run the Cloud Run Job `pacik-cadastre-index`.
-4. Restart the service by deploying a new revision.
-5. Run the backtests (`backtest.py`, `backtest_property.py`) and compare them with VALUATION_MODEL.md.
+**Deal files (automatic, weekly).** Cloud Scheduler job `pacik-data-refresh` (Mondays 04:00 Europe/Riga)
+calls `POST /internal/data-refresh` (`address-api/data_refresh.py`). For the six CSVs of the VZD datasets
+"Darījumi ar telpu grupām", "… ar zemes vienībām un būvēm" and "… ar zemes vienībām" (data.gov.lv,
+monthly, CC BY 4.0) it:
+1. finds the CSV resource by file-name prefix through the data.gov.lv CKAN API;
+2. skips it when the URL and `last_modified` match `transactions/manifest.json`;
+3. streams it to `transactions/<YYYY-MM-DD>/<file>`;
+4. checks the required columns and that the row count is at least 97% of the previous version;
+5. then points the manifest at the new file. A rejected file is deleted and an ERROR is logged.
 
-**Deadline:** VZD keeps the old NĪTIS dataset only until the end of 2026. Switch to the successor
-datasets:
-- "Darījumi ar telpu grupām";
-- "… ar zemes vienībām";
-- "… ar zemes vienībām un būvēm".
-Check their columns and licence first.
+The service reads the manifest at startup (log line "Data files: …"); new instances pick up new data.
+First run 2026-12-06: all six files, identical to the manually uploaded ones (apartment deals 266,974
+rows, house deals 354,044, land deals 206,386 before filtering). The old NĪTIS dataset (`TG.csv`) is only
+a fallback if the manifest's apartment file cannot be read; VZD stops it at the end of 2026.
+
+**Manual:**
+1. Address register `aw_eka.csv` and `building.zip`: download from data.gov.lv, upload under the same
+   names; for `building.zip` run
+   `python address-api/build_buildings_db.py --zip building.zip --out buildings.db --compare <old>`
+   and upload the result. The cadastre index (`pacik-cadastre-index` job) is no longer loaded by the service.
+2. After a data change, run the backtests (`backtest.py`, `backtest_property.py`) and compare them with
+   VALUATION_MODEL.md.
 
 ## Checked and not used
 
