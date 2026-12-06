@@ -2093,7 +2093,9 @@ def firestore_client():
     global _firestore_client
     if _firestore_client is None:
         from google.cloud import firestore
-        _firestore_client = firestore.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT", "pacik-lv"))
+        # Leads live in the EU database "pacik-eu" (europe-west1); "(default)" is the old US copy.
+        _firestore_client = firestore.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT", "pacik-lv"),
+                                             database=os.environ.get("FIRESTORE_DATABASE", "pacik-eu"))
     return _firestore_client
 
 

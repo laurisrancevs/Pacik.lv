@@ -383,7 +383,8 @@ async function requestConsultation() {
   };
 
   const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
+  // Leads are stored in the EU database "pacik-eu" (europe-west1), not the US "(default)" one.
+  const db = getFirestore(app, "pacik-eu");
 
   window.savePacikSubmission = async function(data) {
     const docRef = await addDoc(collection(db, "submissions"), {

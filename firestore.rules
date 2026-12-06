@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// Deployed to Firebase project pacik-lv (release cloud.firestore).
+// Deployed to Firebase project pacik-lv: release cloud.firestore/pacik-eu (EU database used by the site)
+// and cloud.firestore (old US "(default)" database).
 // Public clients may only create lead documents; nobody can read, update or delete.
 service cloud.firestore {
   match /databases/{database}/documents {
