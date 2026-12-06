@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
 import crm
+import data_refresh
 import market
 import retention
 import property_models
@@ -44,10 +45,6 @@ address_locator = None
 apartment_sales_geo = None
 cadastre_features = {}
 
-HOUSE_DEALS_FILE = "transactions/zvb_darijumi_01012016-31102026.csv"
-HOUSE_COORDS_FILE = "transactions/zvb_koordinatas_01012016-31102026.csv"
-LAND_DEALS_FILE = "transactions/zv_darijumi_01012016-31102016 (1).csv"
-LAND_COORDS_FILE = "transactions/zv_vertibu_zonas_un_koordinatas_01012016-31102026.csv"
 
 
 def parse_float(value):
@@ -219,7 +216,10 @@ async def lifespan(app: FastAPI):
 
         # TRANSACTION DATA
         # Prefer the historical VZD apartment dataset; never merge overlapping snapshots.
-        historical_blob = bucket.blob("transactions/tg_darijumi_01012016-31102026.csv")
+        # Deal files are refreshed weekly from data.gov.lv; the manifest names the current ones.
+        data_manifest = data_refresh.load_manifest(bucket)
+        logger.info("Data files: %s", {k: data_refresh.blob_name(data_manifest, k) for k in data_refresh.SOURCES})
+        historical_blob = bucket.blob(data_refresh.blob_name(data_manifest, "apartment_deals"))
         transactions = []
         if historical_blob.exists(client):
             try:
@@ -275,12 +275,12 @@ async def lifespan(app: FastAPI):
         # House and land models. A failure here must not stop apartment valuation.
         try:
             address_latlon = address_locator.full if address_locator else {}
-            with bucket.blob(HOUSE_DEALS_FILE).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
-                    bucket.blob(HOUSE_COORDS_FILE).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
+            with bucket.blob(data_refresh.blob_name(data_manifest, "house_deals")).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
+                    bucket.blob(data_refresh.blob_name(data_manifest, "house_coords")).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
                 house_model = property_models.HouseModel(
                     property_models.load_house_sales(deals_stream, coords_stream, address_latlon))
-            with bucket.blob(LAND_DEALS_FILE).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
-                    bucket.blob(LAND_COORDS_FILE).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
+            with bucket.blob(data_refresh.blob_name(data_manifest, "land_deals")).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
+                    bucket.blob(data_refresh.blob_name(data_manifest, "land_coords")).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
                 land_model = property_models.LandModel(
                     property_models.load_land_sales(deals_stream, coords_stream))
             logger.info("House sales: %s; land sales: %s", house_model.engine.count,
@@ -2220,8 +2220,12 @@ def sync_lead(submission_id: str = Path(pattern=r"^[A-Za-z0-9]{10,40}$")):
 def _verify_scheduler(request: Request):
     """Only Cloud Scheduler's own service account may run the retention job (Google-signed OIDC token)."""
     invoker = os.environ.get("RETENTION_INVOKER")
-    audience = os.environ.get("RETENTION_AUDIENCE")
-    if not invoker or not audience:
+    configured = os.environ.get("RETENTION_AUDIENCE")
+    if not invoker or not configured:
+        raise HTTPException(status_code=404, detail="Not Found")
+    # Each scheduled job signs its token for its own URL: <service URL> + path.
+    audience = configured.split("/internal/", 1)[0] + request.url.path
+    if not audience:
         raise HTTPException(status_code=404, detail="Not Found")
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("bearer "):
@@ -2242,4 +2246,12 @@ def run_retention(request: Request, dry_run: bool = False):
     token = crm.api_token()
     report = retention.run(firestore_client(), client=crm.Pipedrive(token) if token else None, dry_run=dry_run)
     logger.info("Retention run: %s", json.dumps(report))
+    return report
+
+
+@app.post("/internal/data-refresh", include_in_schema=False)
+def run_data_refresh(request: Request, dry_run: bool = False):
+    _verify_scheduler(request)
+    report = data_refresh.run(storage.Client().bucket(BUCKET), dry_run=dry_run)
+    logger.info("Data refresh run: %s", json.dumps(report, ensure_ascii=False))
     return report
