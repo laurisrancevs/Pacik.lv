@@ -142,3 +142,10 @@ def test_retention_endpoint_is_closed(client, monkeypatch):
     monkeypatch.setenv("RETENTION_AUDIENCE", "https://example.run.app/internal/retention")
     assert client.post("/internal/retention").status_code == 401
     assert client.post("/internal/retention", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
+
+
+def test_apartment_unknown_address_is_not_found(client, monkeypatch):
+    monkeypatch.setattr(pacik, "addresses", [ADDRESS_ROW])
+    monkeypatch.setattr(pacik, "transactions", [{"Adreses standartpieraksts_DTG": "Meža iela 5 - 1, Ogre, Ogres nov., LV-5001"}])
+    r = client.get("/valuation", params={"q": "Neeksistējoša iela 999", "area": 50, "city": "Rīga"})
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "address_not_found"

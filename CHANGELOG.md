@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Fixed: "Piesakies konsultācijai" showed an empty thank-you view. It now starts the normal flow and records the consultation request automatically. Inline address error instead of a pop-up, Enter submits the address, Escape closes the form. Apartment valuation of an address not in the VZD register now says "address not found".
 - Site published at https://pacik.lv (Firebase Hosting → Cloud Run); www.pacik.lv redirects there once its DNS record exists. Canonical, Open Graph and JSON-LD URLs use pacik.lv. Privacy policy: removed the "we do not sell data" line.
 - Monthly lead retention job (24 months after last contact, Firestore + unconverted Pipedrive leads), Cloud Scheduler with OIDC. INFO logs now reach Cloud Logging.
 - Privacy policy published at `/privatums` (controller: Lauris, infokeypointrealty@gmail.com), linked from the consent checkbox and the footer. Consent version 2026-12-06. Not yet reviewed by a lawyer.

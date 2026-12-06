@@ -999,6 +999,11 @@ def valuation(
             target_address_row = address_row
             break
 
+    if target_address_row is None and addresses:
+        # An address that is not in the VZD register must not get a street-name-only estimate.
+        raise HTTPException(status_code=404, detail={
+            "code": "address_not_found", "message": "Adrese nav atrasta adrešu reģistrā."})
+
     if target_address_row is not None:
         target_varis_code = (target_address_row.get("KODS", "") or "").strip()
 

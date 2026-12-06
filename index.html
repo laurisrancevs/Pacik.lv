@@ -39,7 +39,7 @@ background-color:#071b2c}
 .features{display:grid;grid-template-columns:repeat(4,1fr);gap:30px;text-align:center}.feature .round{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;background:linear-gradient(145deg,#e9fbf7,#f7fffd);border:1px solid #dff5f0;display:grid;place-items:center;font-size:28px;color:#09263b}.feature h3{font-size:16px;margin:0 0 7px}.feature p{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
 .consult{margin-top:44px;background:linear-gradient(90deg,#e9fbf7,#f6fffd);border-radius:13px;padding:20px 28px;display:flex;align-items:center;gap:18px}.consult .copy{flex:1}.consult strong{display:block;margin-bottom:5px}.consult span{font-size:13px;color:var(--muted)}.consult a{border:1px solid var(--ink);border-radius:12px;padding:13px 22px;text-decoration:none;color:var(--ink);font-weight:750;font-size:13px}
 .how{background:#fbfcfc}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.step{padding:30px;border:1px solid #e3eeec;border-radius:18px;background:#fff;box-shadow:0 12px 34px rgba(7,27,44,.05)}.step-num{color:var(--teal2);font-weight:900;font-size:13px}.step h3{margin:9px 0}.step p{color:var(--muted);font-size:14px;line-height:1.55}
-.form-shell{max-width:720px;margin:0 auto;background:#fff;border-radius:22px;padding:34px;box-shadow:0 20px 60px rgba(6,30,43,.14);color:var(--ink)}#step2,#stepContact,#step3{display:none}.progress{font-size:12px;color:var(--teal2);font-weight:800;margin-bottom:10px}.form-shell h2{text-align:left;margin:0 0 10px}.form-shell p{color:var(--muted)}.address-box,.result-meta{background:#f1f7f5;padding:13px;border-radius:10px;margin:12px 0;font-weight:650}.form-shell input,.form-shell select{width:100%;padding:14px;margin-top:11px;border:1px solid #d9e2e1;border-radius:10px;font-size:15px;background:#fff}.form-shell button{width:100%;border:0;border-radius:10px;padding:15px;margin-top:14px;background:var(--navy);color:#fff;font-weight:800;font-size:15px;cursor:pointer}.form-shell .secondary{background:#eef2f2;color:var(--ink)}.privacy-note{font-size:11px}.success{text-align:center}.success h1{font-size:40px}.error-message{background:#fff1f1;color:#8a1c1c;padding:13px;border-radius:10px}
+.form-shell{max-width:720px;margin:0 auto;background:#fff;border-radius:22px;padding:34px;box-shadow:0 20px 60px rgba(6,30,43,.14);color:var(--ink)}#vertesana,#step2,#stepContact,#step3,#stepDone{display:none}.progress{font-size:12px;color:var(--teal2);font-weight:800;margin-bottom:10px}.form-shell h2{text-align:left;margin:0 0 10px}.form-shell p{color:var(--muted)}.address-box,.result-meta{background:#f1f7f5;padding:13px;border-radius:10px;margin:12px 0;font-weight:650}.form-shell input,.form-shell select{width:100%;padding:14px;margin-top:11px;border:1px solid #d9e2e1;border-radius:10px;font-size:15px;background:#fff}.form-shell button{width:100%;border:0;border-radius:10px;padding:15px;margin-top:14px;background:var(--navy);color:#fff;font-weight:800;font-size:15px;cursor:pointer}.form-shell .secondary{background:#eef2f2;color:var(--ink)}.privacy-note{font-size:11px}.success{text-align:center}.success h1{font-size:40px}.error-message{background:#fff1f1;color:#8a1c1c;padding:13px;border-radius:10px}
 .faq{max-width:800px;margin:auto}.faq details{border-bottom:1px solid #e6ebeb;padding:18px 0}.faq summary{font-weight:750;cursor:pointer}.faq p{color:var(--muted);font-size:14px}
 footer{background:var(--navy);color:#d8e2e7;padding:44px 28px;text-align:center;font-size:12px}
 @media(min-width:1400px){.hero{min-height:700px}.hero-inner{padding-top:82px}.hero h1{font-size:62px}}
@@ -103,18 +103,20 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 .leaflet-popup-content{font-size:13px;line-height:1.45;margin:10px 12px}
 @media(max-width:800px){.trust-grid{grid-template-columns:1fr 1fr}.trust-item:nth-child(3){border-left:0}.trust-item:nth-child(n+3){border-top:1px solid #e8efee}.trust{margin-top:-30px}}
 @media(max-width:520px){.trust{padding:0 18px}.trust-item{padding:16px 10px}.trust-item strong{font-size:22px}.success .estimate h1{font-size:38px}.market-map{height:220px}}
-@media (prefers-reduced-motion: reduce){.done-check{animation:none}.done-check svg{animation:none;stroke-dashoffset:0}}.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
+@media (prefers-reduced-motion: reduce){.done-check{animation:none}.done-check svg{animation:none;stroke-dashoffset:0}}.address-error{background:#fff1f1;color:#8a1c1c;border-radius:10px;padding:10px 14px;font-size:14px;margin:12px 0 0;max-width:720px}
+.consult-intent{background:rgba(69,215,194,.16);border:1px solid rgba(69,215,194,.55);border-radius:10px;padding:10px 14px;font-size:14px;margin:12px 0 0;max-width:720px;color:#fff}
+.hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
 </style>
 </head>
 <body>
 <section class="hero" id="sakums">
-<nav class="nav"><div class="logo">PACIK<b>.LV</b><small>TAVA ĪPAŠUMA VĒRTĪBA</small></div><div class="links"><a href="#ka-tas-strada">Kā tas strādā?</a><a href="#kapec">Kāpēc mēs?</a><a href="#faq">Biežākie jautājumi</a><a href="#kontakti">Kontakti</a></div><a class="outline" href="#vertesana">Piesakies konsultācijai</a></nav>
+<nav class="nav"><div class="logo">PACIK<b>.LV</b><small>TAVA ĪPAŠUMA VĒRTĪBA</small></div><div class="links"><a href="#ka-tas-strada">Kā tas strādā?</a><a href="#kapec">Kāpēc mēs?</a><a href="#faq">Biežākie jautājumi</a><a href="#kontakti">Kontakti</a></div><a class="outline" href="#sakums" onclick="startConsultation(event)">Piesakies konsultācijai</a></nav>
 <div class="hero-inner"><div class="hero-content">
 <div class="pill">⌂ <b>Ātri</b> • Bezmaksas • Uzticami</div>
 <h1>Uzzini, <span class="accent">par cik</span><br>vari pārdot savu īpašumu!</h1>
 <p class="lead">Saņem <span class="accent">bezmaksas</span> sava nekustamā īpašuma tirgus vērtības aprēķinu.</p>
 <div class="mini-benefits"><div class="mini"><div class="ico">⚡</div><div><strong>Ātri</strong><span>Rezultāts dažu mirkļu laikā</span></div></div><div class="mini"><div class="ico">▥</div><div><strong>Balstīts tirgus datos</strong><span>Aktuālākie darījumi Latvijā</span></div></div><div class="mini"><div class="ico">♢</div><div><strong>Bezmaksas</strong><span>Bez saistībām</span></div></div></div>
-<div id="step1"><div class="searchbar"><input id="address" type="text" placeholder="Ievadi adresi (piem. Brīvības iela 123, Rīga)"><button onclick="nextStep()">Uzzināt īpašuma vērtību →</button><div id="addressSuggestions"></div></div><div class="hint">Sāc ar adresi — tas aizņem tikai 30 sekundes!</div></div>
+<div id="step1"><div class="searchbar"><input id="address" type="text" placeholder="Ievadi adresi (piem. Brīvības iela 123, Rīga)"><button onclick="nextStep()">Uzzināt īpašuma vērtību →</button><div id="addressSuggestions"></div></div><div class="hint">Sāc ar adresi — tas aizņem tikai 30 sekundes!</div><p id="consultIntent" class="consult-intent" hidden>Konsultācijas pieteikums: ievadi īpašuma adresi un aizpildi dažus laukus. Pēc tam speciālists ar tevi sazināsies.</p><p id="addressError" class="address-error" role="alert" hidden></p></div>
 </div></div></section>
 
 <section class="trust" aria-label="Uz kādiem datiem balstāmies"><div class="trust-grid">
@@ -129,7 +131,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <div class="feature"><div class="round">◷</div><h3>Dažu minūšu laikā</h3><p>Ātri un vienkārši — bez liekas birokrātijas.</p></div>
 <div class="feature"><div class="round">♢</div><h3>Pilnīgi bez maksas</h3><p>Saņem rezultātu bez saistībām.</p></div>
 <div class="feature"><div class="round">♙</div><h3>Profesionāla atbalsta komanda</h3><p>Ja vēlies, mūsu speciālists sazināsies ar tevi.</p></div></div>
-<div class="consult"><div class="ico">☏</div><div class="copy"><strong>Vēlies precīzāku vērtējumu?</strong><span>Piesakies bezmaksas konsultācijai ar mūsu nekustamo īpašumu speciālistu.</span></div><a href="#vertesana">Piesakies konsultācijai →</a></div></div></section>
+<div class="consult"><div class="ico">☏</div><div class="copy"><strong>Vēlies precīzāku vērtējumu?</strong><span>Piesakies bezmaksas konsultācijai ar mūsu nekustamo īpašumu speciālistu.</span></div><a href="#sakums" onclick="startConsultation(event)">Piesakies konsultācijai →</a></div></div></section>
 
 <section class="section how" id="ka-tas-strada"><div class="wrap"><h2>Kā tas strādā?</h2><div class="steps"><div class="step"><div class="step-num">01</div><h3>Ievadi adresi</h3><p>Atrodam ēku un tās tehniskos datus VZD datos.</p></div><div class="step"><div class="step-num">02</div><h3>Pastāsti par īpašumu</h3><p>Norādi platību, stāvokli un dažas detaļas par īpašumu.</p></div><div class="step"><div class="step-num">03</div><h3>Saņem vērtējumu</h3><p>Salīdzinām ar līdzīgiem reāliem darījumiem un parādām orientējošu tirgus vērtību.</p></div></div></div></section>
 
@@ -250,14 +252,41 @@ function showError(id, message) {
 
 function nextStep() {
     const address = addressInput.value.trim();
+    const addressError = document.getElementById("addressError");
     if (address.length < 5) {
-        alert("Lūdzu, ievadi īpašuma adresi.");
+        addressError.textContent = "Lūdzu, ievadi īpašuma adresi un izvēlies to no saraksta.";
+        addressError.hidden = false;
+        addressInput.focus();
         return;
     }
+    addressError.hidden = true;
+    addressSuggestions.innerHTML = "";
     document.getElementById("selectedAddress").textContent = address;
     showStep("step2");
 }
 function backStep() { closePacikWizard(); }
+
+// "Piesakies konsultācijai": the consultation needs the property and contacts, so it runs the
+// normal flow and records the consultation request automatically once the lead is saved.
+function startConsultation(event) {
+    if (event) event.preventDefault();
+    pacikState.consultationIntent = true;
+    document.getElementById("consultIntent").hidden = false;
+    closePacikWizard();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    addressInput.focus({ preventScroll: true });
+}
+
+addressInput.addEventListener("input", () => { document.getElementById("addressError").hidden = true; });
+addressInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); nextStep(); }
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && document.body.classList.contains("pacik-wizard-open")) closePacikWizard();
+});
+document.addEventListener("click", event => {
+    if (!event.target.closest(".searchbar")) addressSuggestions.innerHTML = "";
+});
 
 const LAND_TYPE_LABELS = { building: "Apbūves zeme", agricultural: "Lauksaimniecības zeme", forest: "Meža zeme", other: "Cita zeme" };
 function updatePropertyFields() {
@@ -409,6 +438,13 @@ async function submitForm() {
     } finally {
         submitButton.disabled = false;
         submitButton.textContent = "Uzzināt īpašuma vērtību";
+    }
+    if (pacikState.consultationIntent && !pacikState.consultationRequested) {
+        pacikState.consultationRequested = true;
+        const button = document.getElementById("consultationButton");
+        button.disabled = true;
+        button.textContent = "✓ Konsultācija pieteikta — speciālists sazināsies";
+        await saveLeadEvent("consultation", null);
     }
 }
 
@@ -647,7 +683,8 @@ function showDone() {
 }
 
 function restartPacik() {
-    Object.assign(pacikState, { submissionId: null, valuation: null, saleAnswered: false, saleAnswer: null, consultationRequested: false });
+    Object.assign(pacikState, { submissionId: null, valuation: null, saleAnswered: false, saleAnswer: null, consultationRequested: false, consultationIntent: false });
+    document.getElementById("consultIntent").hidden = true;
     ["area", "landArea", "name", "phone", "email", "propertyType", "condition", "landType"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("privacyConsent").checked = false;
     document.getElementById("marketingConsent").checked = false;
