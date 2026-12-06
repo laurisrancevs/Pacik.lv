@@ -25,8 +25,8 @@ Public site since 2026-12-06: **https://pacik.lv** (Firebase Hosting → Cloud R
 - Result page: central value with a range bar, a "why a range" note, a map of comparable sales
   (building address only for apartments, none for houses/land) and a local price trend chart.
   Home: data facts band. Share image and Open Graph / canonical tags.
-- Final thank-you view; consultation link fixed (it showed an empty thank-you view) and now records
-  a consultation request after the normal flow.
+- Final thank-you view. The "Piesakies konsultācijai" links open a short contacts-only form
+  (`kind: "consultation"` submission → WARM Pipedrive lead with a call activity).
 - Privacy policy published at `/privatums` (controller: Lauris, infokeypointrealty@gmail.com; not yet
   reviewed by a lawyer). Consent version 2026-12-06.
 - Monthly retention job (Cloud Scheduler `pacik-lead-retention` → `/internal/retention`, OIDC).

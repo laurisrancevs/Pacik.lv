@@ -184,8 +184,16 @@ def priority_of(events):
     return priority
 
 
+def is_consultation(submission):
+    """Short "Piesakies konsultācijai" form: contacts only, no property data."""
+    return submission.get("kind") == "consultation"
+
+
 def lead_title(submission, priority):
     prefix = f"[{priority}] " if priority else ""
+    if is_consultation(submission):
+        who = submission.get("name") or submission.get("phone") or ""
+        return f"{prefix}PACIK.LV — Konsultācija, {who}"[:250]
     return f"{prefix}PACIK.LV — {submission.get('propertyType', 'Īpašums')}, {submission.get('address', '')}"[:250]
 
 
@@ -200,6 +208,22 @@ def summary_note(submission, valuation, submitted_at):
         ("Vārds", submission.get("name") or "—"),
         ("Tālrunis", submission.get("phone")),
         ("E-pasts", submission.get("email") or "—"),
+    ]
+    if is_consultation(submission):
+        rows.append(("Pieprasījums", "bezmaksas speciālista konsultācija (īpašuma dati nav norādīti)"))
+    else:
+        rows += _property_rows(submission, valuation)
+    rows += [
+        ("Piekrišana datu apstrādei", "jā" if submission.get("privacyConsent") else "nav norādīta"),
+        ("Piekrišana mārketingam", "jā" if submission.get("marketingConsent") else "nē"),
+        ("Piekrišanas versija", submission.get("consentVersion") or "—"),
+    ]
+    body = "".join(f"<li><b>{html.escape(str(k))}:</b> {html.escape(str(v))}</li>" for k, v in rows)
+    return f"<p><b>PACIK.LV pieteikums</b></p><ul>{body}</ul>"
+
+
+def _property_rows(submission, valuation):
+    rows = [
         ("Īpašuma tips", submission.get("propertyType")),
         ("Adrese", submission.get("address")),
         ("Pilsēta / pagasts", submission.get("city") or "—"),
@@ -218,13 +242,7 @@ def summary_note(submission, valuation, submitted_at):
         ]
     else:
         rows.append(("Aprēķinātā vērtība", "nav aprēķināta (nepieciešama individuāla pārbaude)"))
-    rows += [
-        ("Piekrišana datu apstrādei", "jā" if submission.get("privacyConsent") else "nav norādīta"),
-        ("Piekrišana mārketingam", "jā" if submission.get("marketingConsent") else "nē"),
-        ("Piekrišanas versija", submission.get("consentVersion") or "—"),
-    ]
-    body = "".join(f"<li><b>{html.escape(str(k))}:</b> {html.escape(str(v))}</li>" for k, v in rows)
-    return f"<p><b>PACIK.LV pieteikums</b></p><ul>{body}</ul>"
+    return rows
 
 
 def event_note(event):
@@ -269,6 +287,10 @@ def sync_submission(db, submission_id, value_fn, client=None, now=None):
         event["_id"] = doc.id
         events.append(event)
     priority = priority_of(events)
+    if is_consultation(submission):
+        # Value the request itself like a consultation event: at least WARM, with a call activity.
+        priority = priority_of(events + [{"type": "consultation"}])
+        value_fn = lambda _submission: None  # noqa: E731 - nothing to value without property data
 
     sync_ref = db.collection("crmSync").document(submission_id)
     state = _claim(db, sync_ref, now, submitted_at)
@@ -314,8 +336,9 @@ def sync_submission(db, submission_id, value_fn, client=None, now=None):
 
         wants_call = priority in ("HOT", "WARM")
         if wants_call and not state.get("activity"):
-            client.add_activity(lead_id, person_id, f"PACIK.LV: sazvanīt klientu ({priority})",
-                                f"{submission.get('propertyType')}, {submission.get('address')}")
+            detail = ("Bezmaksas konsultācijas pieprasījums" if is_consultation(submission)
+                      else f"{submission.get('propertyType')}, {submission.get('address')}")
+            client.add_activity(lead_id, person_id, f"PACIK.LV: sazvanīt klientu ({priority})", detail)
             state["activity"] = True
 
         sync_ref.set({**state, "status": "synced", "updated": now}, merge=True)

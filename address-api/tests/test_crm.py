@@ -250,3 +250,25 @@ def test_split_address_and_endpoint_validation():
     assert pacik.split_address('"Riņņi", Vecates pag., Valmieras nov., LV-4211') == ('"Riņņi"', "Vecates pag.")
     pacik._rate_buckets.clear()
     assert TestClient(pacik.app).post("/api/v1/leads/bad!id/sync").status_code == 422
+
+
+def test_short_consultation_form_creates_warm_lead_with_call(db):
+    db.data["submissions"]["sub1234567890"] = {
+        "kind": "consultation", "name": "Anna", "phone": "+37129999999", "email": "anna@example.lv",
+        "privacyConsent": True, "marketingConsent": False, "consentVersion": "2026-12-06",
+        "createdAt": NOW - timedelta(minutes=1), "source": "PACIK.LV"}
+    pd = FakePipedrive()
+    valued = []
+    result = crm.sync_submission(db, "sub1234567890", lambda s: valued.append(s) or VALUATION, client=pd, now=NOW)
+    assert result == {"status": "synced", "priority": "WARM"}
+    assert valued == []  # no property data: never valued
+    lead = next(body for m, p, body in pd.calls if p == "/v1/leads")
+    assert lead["title"] == "[WARM] PACIK.LV — Konsultācija, Anna" and "value" not in lead
+    note = next(body for m, p, body in pd.calls if p == "/v1/notes")["content"]
+    assert "bezmaksas speciālista konsultācija" in note and "anna@example.lv" in note
+    assert "Platība" not in note and "Aprēķinātā vērtība" not in note
+    activity = next(body for m, p, body in pd.calls if p == "/api/v2/activities")
+    assert "konsultācijas" in str(activity)
+    again = FakePipedrive()
+    crm.sync_submission(db, "sub1234567890", lambda s: None, client=again, now=NOW + timedelta(minutes=5))
+    assert again.paths("POST") == [] and again.paths("PATCH") == []

@@ -25,8 +25,28 @@ service cloud.firestore {
     // Contact + property step. The sale question is answered later, as a leadEvents document.
     // Payloads from the previous single-step form (with sellingTime, without consent fields)
     // stay valid so pages cached before a deploy keep working.
+    // Short consultation request ("Piesakies konsultācijai"): contacts only, no property data.
+    function isConsultation(data) {
+      return data.keys().hasOnly([
+          'kind', 'name', 'phone', 'email', 'createdAt', 'source',
+          'privacyConsent', 'marketingConsent', 'consentVersion'
+        ])
+        && data.keys().hasAll(['kind', 'phone', 'privacyConsent', 'createdAt', 'source'])
+        && data.kind == 'consultation'
+        && data.phone is string
+        && data.phone.size() >= 8
+        && data.phone.size() <= 30
+        && optionalString(data, 'name', 1, 100)
+        && optionalString(data, 'email', 3, 200)
+        && optionalString(data, 'consentVersion', 1, 40)
+        && optionalBool(data, 'marketingConsent')
+        && data.privacyConsent == true
+        && data.source == 'PACIK.LV'
+        && data.createdAt == request.time;
+    }
+
     match /submissions/{submissionId} {
-      allow create: if
+      allow create: if isConsultation(request.resource.data) || (
         request.resource.data.keys().hasOnly([
           'address', 'propertyType', 'area', 'condition', 'phone', 'sellingTime',
           'createdAt', 'source', 'name', 'email', 'city',
@@ -59,7 +79,7 @@ service cloud.firestore {
         && (request.resource.data.get('privacyConsent', false) == true
             || 'sellingTime' in request.resource.data)
         && request.resource.data.source == 'PACIK.LV'
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time);
 
       allow read, update, delete: if false;
     }
