@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Monthly lead retention job (24 months after last contact, Firestore + unconverted Pipedrive leads), Cloud Scheduler with OIDC. INFO logs now reach Cloud Logging.
 - Privacy policy published at `/privatums` (controller: Lauris, infokeypointrealty@gmail.com), linked from the consent checkbox and the footer. Consent version 2026-12-06. Not yet reviewed by a lawyer.
 - Result page: the central value shown large with a min–max bar, a map of the comparable sales (Leaflet + OpenStreetMap tiles) and a local price trend chart. Home page: a band with data facts. Share preview image (`/pacik-share.jpg`) and canonical / Open Graph tags.
 - Result page explains in small print why the value range is wide, with factors per property type.
