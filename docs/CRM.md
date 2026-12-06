@@ -64,6 +64,19 @@ Unit tests use fakes. For an end-to-end check after the token is added:
 2. Check the lead in Pipedrive.
 3. Archive the lead.
 
+## Verified in production (2026-12-06)
+
+- The token is secret version 2; version 1 (a wrong value) is disabled.
+- The owner's test submission produced:
+  - one lead `[WARM] PACIK.LV — …` (sale answer "Tikai interesējos" plus a consultation request, so WARM),
+    with the Pipedrive label "Warm", value in EUR and the existing person linked by phone;
+  - 3 notes;
+  - 1 "Call" activity due the same day. The account has no "Follow-up" activity type, so the fallback
+    `call` is used.
+- A repeat sync added nothing.
+- Pipedrive path note: leads, notes and leadLabels answer only under `/v1/...`; `/api/v1/...` returns 404.
+  Persons and activities use `/api/v2/...`.
+
 ## Not done
 
 - Commission (EUR and %) is not computed: the owner's commission rate is not known yet.

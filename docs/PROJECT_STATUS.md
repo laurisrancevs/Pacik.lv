@@ -60,9 +60,11 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
   from VZD `zvb_*`/`zv_*` deals; backtest MdAPE 38.5% houses / 39.6% land (high confidence 20.7% / 26.9%).
   The form asks house area + land area, or land area + land type. See docs/VALUATION_MODEL.md.
 
+- Pipedrive lead sync live and verified end to end on 2026-12-06 with the owner's test lead (docs/CRM.md).
+
 ## Not done
 
-- Pipedrive: code is live (docs/CRM.md), but the secret `pipedrive-api-token` has no version yet, so sync returns `crm_disabled` until the owner adds the token. No commission calculation; no reconciliation job.
+- Pipedrive: no commission calculation; no reconciliation job for leads whose sync failed (docs/CRM.md).
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
   the purpose only.
 - Market listings layer (SS.COM): no permission yet (see data sources below).
@@ -112,7 +114,7 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 ## Next tasks
 
 1. Verify the first real lead and its `leadEvents` in Firestore after deploy.
-2. Pipedrive: owner adds the API token as a version of secret `pipedrive-api-token`; then one real end-to-end test lead.
+2. Pipedrive: reconciliation job; commission once the owner gives the rate.
 3. Website quality: SEO meta/structured data, performance, accessibility, privacy policy page, rate limiting, close debug endpoints.
 4. Valuation: use condition/floor; house material; cadastral value zones; separate calibration window.
 5. Cold start / memory: slimmer cadastre lookup.
