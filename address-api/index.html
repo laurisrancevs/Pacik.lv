@@ -419,11 +419,10 @@ async function requestConsultation() {
 
 function showDone() {
     const wantsContact = pacikState.consultationRequested || (pacikState.saleAnswer && pacikState.saleAnswer !== "Tikai interesējos");
-    const name = document.getElementById("name").value.trim().split(/\s+/)[0];
     const valuation = pacikState.valuation;
     document.getElementById("doneTitle").textContent = wantsContact
-        ? (name ? "Paldies, " + name + "! Mēs ar tevi sazināsimies" : "Paldies! Mēs ar tevi sazināsimies")
-        : (name ? "Paldies, " + name + "!" : "Paldies!");
+        ? "Paldies! Mēs ar tevi sazināsimies"
+        : "Paldies!";
     document.getElementById("doneText").textContent = wantsContact
         ? "Tavs pieteikums ir saņemts. Mūsu nekustamā īpašuma speciālists sazināsies ar tevi tuvākajā laikā, lai pārrunātu vērtējumu un tavas iespējas."
         : "Tavs vērtējums ir saglabāts. Ja vēlēsies precīzāku vērtējumu vai apsvērsi pārdošanu, mūsu speciālists labprāt palīdzēs — bez maksas un bez saistībām.";
