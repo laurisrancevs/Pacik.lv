@@ -64,10 +64,11 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 - Pipedrive lead sync live and verified end to end on 2026-12-06 with the owner's test lead (docs/CRM.md).
 
 - Leads moved to the EU database `pacik-eu` on 2026-12-06 (17 documents copied and verified; live write
-  and CRM sync verified).
+  and CRM sync verified). With the owner's approval the US `(default)` copy was deleted the same day
+  (17 documents, only after checking each exists in the EU), and that database is locked with deny-all
+  rules (`firestore-default-deny.rules`, ruleset `f049cf74…`; previous `0c7987a5…`).
 
 ## Not done
-- Delete the pre-migration copy in the US `(default)` database (needs the owner's approval).
 
 - Pipedrive: no commission calculation; no reconciliation job for leads whose sync failed (docs/CRM.md).
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
