@@ -28,7 +28,8 @@ After a rollback, the next push to `main` deploys again. Revert the commit as we
 
 The rules are not deployed by CI.
 1. Test them with the Firebase Rules test API (`projects/pacik-lv:test`).
-2. Create a ruleset and PATCH the release `projects/pacik-lv/releases/cloud.firestore`.
+2. Create a ruleset and PATCH the release `projects/pacik-lv/releases/cloud.firestore/pacik-eu` (the EU
+   database the site uses; `cloud.firestore` is the old US `(default)` database).
 3. Record the previous ruleset id in PROJECT_STATUS.md for rollback. Rollback means pointing the
    release back at that id.
 

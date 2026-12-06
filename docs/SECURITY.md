@@ -27,8 +27,9 @@ Last updated: 2026-12-06.
 
 1. **Privacy policy**: draft in `docs/legal/privatuma-politika-MELNRAKSTS.md`; it needs legal review,
    then a `/privatums` page and a link from the consent text.
-2. **Firestore location**: the database is in the US (`nam5`). Move it to the EU, or document the
-   transfer basis in the privacy policy.
+2. **Old US copy**: since 2026-12-06 leads are stored in the EU database `pacik-eu` (europe-west1,
+   delete protection on). The US `(default)` database still holds the 14 pre-migration submissions;
+   delete them after the owner approves.
 3. **Retention**: no automatic deletion yet. Propose 24 months for non-client leads, and the same in
    Pipedrive.
 4. **Data subject requests**: write a procedure to find and delete a person in Firestore and Pipedrive.

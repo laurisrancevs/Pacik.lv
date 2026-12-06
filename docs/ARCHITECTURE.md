@@ -5,7 +5,7 @@ Last updated: 2026-12-06.
 ```
 Browser (index.html)
   ├─ GET /search, GET /valuation ──────────────► Cloud Run "pacik-address-api" (FastAPI, europe-west1)
-  ├─ addDoc submissions / leadEvents ──────────► Firestore (default DB, nam5)  ◄── rules: create-only
+  ├─ addDoc submissions / leadEvents ──────────► Firestore DB pacik-eu (europe-west1)  ◄── rules: create-only
   └─ POST /api/v1/leads/{id}/sync ─────────────► pacik-address-api ── reads Firestore ──► Pipedrive API
                                                       │                                  (token: Secret Manager)
                                                       └─ at start: downloads data from GCS bucket
@@ -47,7 +47,7 @@ Cloud Run "pacik-lv" (nginx) ── static copy of index.html (secondary)
 
 1. The cadastre DB download makes cold starts slow (minutes) and needs a lot of memory. Move the
    lookups to a smaller pre-extracted table, or to a mounted bucket / Cloud SQL, only if cost justifies it.
-2. Firestore is in the US (`nam5`). For GDPR, prefer an EU database (`eur3` or `europe-west1`). This needs
-   a new database and a data copy, because the location cannot be changed in place.
+2. Done 2026-12-06: leads moved to the EU database `pacik-eu` (europe-west1). The old US `(default)`
+   database still holds the pre-migration copy until the owner approves deleting it.
 3. There is no staging service; every push to `main` deploys to production.
 4. `app.py` is a 2,100-line module; split it into routers when it next needs bigger changes.

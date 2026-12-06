@@ -9,7 +9,8 @@ Last updated: 2026-12-05.
 | `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 4 vCPU, 16 GiB, min 0 / max 20 instances, CPU throttled |
 | `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
 
-Firestore rules release `cloud.firestore` → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`
+Firestore: the site uses database `pacik-eu` (europe-west1), whose rules release is `cloud.firestore/pacik-eu`
+(ruleset `f10ba063-8563-4633-bff2-7e31e16caa03`). The old US `(default)` database (release `cloud.firestore`) → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`
 (2026-12-05 12:46 UTC; adds optional `landArea`, `landType`; rollback `643b3366-c053-4764-adac-37a73ee1f4dd`). The rules are kept in `firestore.rules`; they are deployed by API call, not by CI.
 
 Both Cloud Run services are rebuilt automatically by Cloud Build triggers on every push to `main`
@@ -62,7 +63,11 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 
 - Pipedrive lead sync live and verified end to end on 2026-12-06 with the owner's test lead (docs/CRM.md).
 
+- Leads moved to the EU database `pacik-eu` on 2026-12-06 (17 documents copied and verified; live write
+  and CRM sync verified).
+
 ## Not done
+- Delete the pre-migration copy in the US `(default)` database (needs the owner's approval).
 
 - Pipedrive: no commission calculation; no reconciliation job for leads whose sync failed (docs/CRM.md).
 - Privacy policy page (legal text needs owner/legal review); the consent text currently refers to

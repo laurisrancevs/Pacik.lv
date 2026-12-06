@@ -14,7 +14,7 @@ Last updated: 2026-12-06. Priorities follow CLAUDE.md §12.
 
 1. **Before the public launch (P5)**:
    - privacy policy reviewed and published;
-   - Firestore moved to the EU (or the transfer documented);
+   - delete the old US copy of leads (the EU database is in use since 2026-12-06);
    - retention and deletion job;
    - security headers;
    - staging service.

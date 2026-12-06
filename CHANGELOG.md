@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-06
+- Leads moved to the EU Firestore database `pacik-eu` (europe-west1); all existing documents copied
+  and verified. The site and the CRM sync use it.
 - Pipedrive lead sync (`POST /api/v1/leads/{id}/sync`): person dedupe by phone, HOT/WARM/COLD,
   notes, follow-up call activity. Verified end to end with the owner's test lead.
 - Deploy triggers anchored to `^main$`. Budget alert at 50 EUR per month.

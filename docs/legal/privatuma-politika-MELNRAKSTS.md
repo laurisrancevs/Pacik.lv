@@ -47,7 +47,7 @@ pārbauda cilvēks: speciālists.
 
 | Saņēmējs | Kāpēc | Atrašanās vieta |
 |---|---|---|
-| Google Cloud / Firebase (Google Ireland Ltd.) | Mājaslapas darbība, pieteikumu glabāšana | Serveri ES (Beļģija). Pieteikumu datubāze šobrīd ASV (`nam5`) **[PĀRBAUDĪT: plānots pārcelt uz ES. Ja paliek ASV, jāmin ES–ASV Datu privātuma regulējums / standarta līguma klauzulas]** |
+| Google Cloud / Firebase (Google Ireland Ltd.) | Mājaslapas darbība, pieteikumu glabāšana | Serveri un pieteikumu datubāze ES (Beļģija, europe-west1) |
 | Pipedrive OÜ | Klientu attiecību pārvaldība (CRM) | **[PĀRBAUDĪT konta datu reģionu Pipedrive iestatījumos]** |
 
 Datus nepārdodam un nenododam trešajām personām reklāmai.
