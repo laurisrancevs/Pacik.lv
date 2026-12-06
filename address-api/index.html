@@ -314,7 +314,9 @@ async function submitForm() {
             const detail = valuation && valuation.detail;
             const code = detail && detail.code;
             const message =
-                code === "building_type_mismatch" ? "Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām."
+                code === "building_type_mismatch" ? (detail.building_name
+                    ? "VZD reģistrā šī adrese ir ēka „" + detail.building_name + "”, nevis dzīvojamā māja, tāpēc automātisku dzīvokļa vērtējumu nerādām. Pārbaudi adresi vai piesakies speciālista konsultācijai."
+                    : "Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām.")
                 : code === "unsupported_property_type" ? "Automātiskais vērtējums šobrīd atbalsta dzīvokļus, privātmājas un zemi. Šim īpašuma tipam vērtību sagatavos mūsu speciālists."
                 : code === "address_not_found" ? "Šo adresi neatradām adrešu reģistrā. Lūdzu, izvēlies adresi no ieteikumu saraksta."
                 : code === "insufficient_comparables" ? "Šai adresei nav pietiekami daudz drošu salīdzināmo darījumu, tāpēc maldinošu cenu nerādām."
