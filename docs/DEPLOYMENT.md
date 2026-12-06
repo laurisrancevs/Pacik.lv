@@ -54,3 +54,15 @@ never committed or pasted into chat.
 - Staging service. Plan: a second Cloud Run service `pacik-address-api-staging` deployed from branch
   `^staging$` with min 0 instances.
 - Automated data refresh and failure alerts.
+
+## Public domain (since 2026-12-06)
+
+- `https://pacik.lv` is served by Firebase Hosting site `pacik-lv` (custom domain, managed certificate).
+  The hosting release forwards every path to Cloud Run `pacik-address-api` (europe-west1); see
+  `firebase.json`. Hosting holds no files, so code deploys need no hosting release.
+- `www.pacik.lv` is a Firebase custom domain that redirects to `pacik.lv`. It needs the DNS record
+  `www CNAME pacik-lv.web.app` at the DNS provider (`ns1/ns2.dns.lv`), added by the owner.
+- The page still calls the API directly at the run.app URL (`PACIK_API` in `index.html`).
+- Released with the Hosting REST API (version with only `config`, finalize, release), because the
+  Firebase CLI is not installed. `firebase deploy --only hosting` with `firebase.json` gives the same
+  result (create an empty `hosting-public/` folder first).

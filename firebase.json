@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "site": "pacik-lv",
+    "public": "hosting-public",
+    "redirects": [{ "source": "/index.html", "destination": "/", "type": 301 }],
+    "rewrites": [{ "source": "**", "run": { "serviceId": "pacik-address-api", "region": "europe-west1" } }]
+  }
+}
