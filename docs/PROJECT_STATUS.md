@@ -27,7 +27,7 @@ Public site since 2026-12-06: **https://pacik.lv** (Firebase Hosting → Cloud R
   Home: data facts band. Share image and Open Graph / canonical tags.
 - Final thank-you view. The "Piesakies konsultācijai" links open a short contacts-only form
   (`kind: "consultation"` submission → WARM Pipedrive lead with a call activity).
-- Privacy policy published at `/privatums` (controller: Lauris, infokeypointrealty@gmail.com; not yet
+- Privacy policy published at `/privatums` (controller: PACIK.LV, infoparcik@gmail.com; not yet
   reviewed by a lawyer). Consent version 2026-12-06.
 - Monthly retention job (Cloud Scheduler `pacik-lead-retention` → `/internal/retention`, OIDC).
 - Cold start cut from ~3.5 min to ~45 s: the 8.6 GB cadastre DB is no longer downloaded

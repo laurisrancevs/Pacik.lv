@@ -26,7 +26,7 @@ Last updated: 2026-12-06.
 ## Open items (by priority)
 
 1. **Privacy policy**: published 2026-12-06 at `/privatums` (`address-api/privatums.html`), linked from
-   the consent checkbox and the footer. Controller: Lauris, infokeypointrealty@gmail.com (owner's choice,
+   the consent checkbox and the footer. Controller: "PACIK.LV" (no personal name), infoparcik@gmail.com (owner's choice,
    no company details). Still needs a lawyer's review.
 2. Done 2026-12-06: leads are stored only in the EU database `pacik-eu` (europe-west1, delete
    protection on). The old US `(default)` database is empty and locked (deny-all rules).
