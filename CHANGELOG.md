@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Result page explains in small print why the value range is wide, with factors per property type.
 - Building table rebuilt: each address gets its main building (residential first, then the largest)
   instead of a shed. 156k addresses now resolve to a residential building.
 - Final thank-you view after the sale question / consultation request; rounded price ranges.

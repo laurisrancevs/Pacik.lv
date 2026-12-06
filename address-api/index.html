@@ -49,6 +49,8 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 @media(max-width:520px){body.pacik-wizard-open #vertesana{padding:12px}body.pacik-wizard-open #vertesana .form-shell{max-height:calc(100dvh - 24px)}}
 .progress-bar{height:4px;background:#e3eeec;border-radius:4px;margin:-4px 0 16px;overflow:hidden}.progress-bar span{display:block;height:100%;background:var(--teal2)}.consent{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.45;cursor:pointer}.form-shell .consent input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto;padding:0}.field-error{display:none;background:#fff1f1;color:#8a1c1c;padding:10px 12px;border-radius:10px;font-size:14px;margin-top:12px}.disclaimer{font-size:12px;margin-top:14px}.sale-question{margin-top:22px;text-align:left}.sale-question h3{margin:0 0 4px}.form-shell .sale-question button{margin-top:10px;text-align:left}.form-shell .sale-question button.selected{background:var(--teal2);color:#fff}.form-shell button:disabled{opacity:.75;cursor:default}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
 [hidden]{display:none!important}
+.form-shell .range-note{font-size:13px;line-height:1.5;color:var(--muted);background:#f7faf9;border-left:3px solid var(--teal2);padding:10px 12px;border-radius:8px;text-align:left;margin:10px 0 4px}
+.range-note strong{color:var(--ink)}
 .form-shell .done{text-align:center}
 .form-shell .done h2{text-align:center;font-size:27px;margin:0 0 8px}
 .done-lead{font-size:16px;line-height:1.55;max-width:520px;margin:0 auto}
@@ -109,7 +111,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <label class="consent"><input id="marketingConsent" type="checkbox"><span>Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).</span></label>
 <p id="contactError" class="field-error" role="alert"></p>
 <button type="button" id="valuationSubmit" onclick="submitForm()">Uzzināt īpašuma vērtību</button><button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
-<div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2><h1 id="valuationResult">Aprēķinām...</h1><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="valuationError" class="error-message" style="display:none"></p>
+<div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2><h1 id="valuationResult">Aprēķinām...</h1><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
 <p class="disclaimer">Šis ir automātisks informatīvs aprēķins, kas balstīts uz VZD reģistrētajiem darījumiem. Tas nav sertificēta vērtētāja novērtējums.</p>
 <div id="saleQuestion" class="sale-question"><h3>Vai apsver sava īpašuma pārdošanu?</h3>
 <button type="button" class="secondary" onclick="answerSale(this, 'Tikai interesējos')">Tikai interesējos</button>
@@ -296,6 +298,7 @@ async function submitForm() {
     document.getElementById("valuationResult").textContent = "Aprēķinām...";
     document.getElementById("valuationInfo").textContent = "Salīdzinām īpašumu ar reāliem nekustamā īpašuma darījumiem.";
     document.getElementById("valuationMeta").style.display = "none";
+    document.getElementById("rangeNote").hidden = true;
     document.getElementById("valuationError").style.display = "none";
 
     try {
@@ -338,6 +341,15 @@ async function submitForm() {
         document.getElementById("valuationMeta").textContent =
             "Aprēķina pārliecība: " + (confidenceLabels[valuation.confidence] || "informatīva") + ".";
         document.getElementById("valuationMeta").style.display = "block";
+        const rangeFactors = {
+            "Privātmāja": "mājas tehniskais stāvoklis, apdare, komunikācijas un zemes gabala īpatnības",
+            "Zeme": "piekļuve, komunikācijas, reljefs un — meža zemei — koksnes krāja"
+        }[lead.propertyType] || "remonts, stāvs, plānojums un skats";
+        const rangeNote = document.getElementById("rangeNote");
+        rangeNote.innerHTML = "<strong>Kāpēc diapazons?</strong> ";
+        rangeNote.append("Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — " +
+            rangeFactors + ". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā.");
+        rangeNote.hidden = false;
     } catch (error) {
         console.error("Vērtēšanas kļūda:", error);
         document.getElementById("valuationResult").textContent = "Nepieciešama individuāla pārbaude";
