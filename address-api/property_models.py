@@ -343,7 +343,8 @@ class ComparableValuer:
             "comparables": [
                 {"address": s[2]["address"], "date": s[2]["date"].isoformat(), "price": s[2]["price"],
                  "area": s[2]["area"], "unit_price": round(s[2]["unit_price"], 2),
-                 "time_factor": round(s[4], 4), "distance_m": round(s[1])}
+                 "time_factor": round(s[4], 4), "distance_m": round(s[1]),
+                 "lat": s[2]["lat"], "lon": s[2]["lon"]}
                 for s in scored[:10]
             ],
         }

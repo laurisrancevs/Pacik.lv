@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
 import crm
+import market
 import property_models
 
 
@@ -38,6 +39,8 @@ ss_listings = []
 price_index = {}
 house_model = None
 land_model = None
+address_locator = None
+apartment_sales_geo = None
 cadastre_features = {}
 
 HOUSE_DEALS_FILE = "transactions/zvb_darijumi_01012016-31102026.csv"
@@ -150,7 +153,7 @@ def time_adjustment_factor(address, sale_date, as_of):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model
+    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
 
     try:
         client = storage.Client()
@@ -256,14 +259,19 @@ async def lifespan(app: FastAPI):
         price_index = build_price_index(transactions)
         logger.info("Market price index: %s region-quarters", len(price_index))
 
+        # Map and local price trend on the result page. Optional: valuation works without it.
+        try:
+            address_locator = market.AddressLocator(addresses, parse_float)
+            apartment_sales_geo = market.apartment_sales_index(transactions, address_locator)
+            logger.info("Located apartment sales for the market trend: %s",
+                        sum(len(v) for v in apartment_sales_geo.cells.values()))
+        except Exception:
+            logger.exception("Market context could not be built; result page shows no map")
+            address_locator = apartment_sales_geo = None
+
         # House and land models. A failure here must not stop apartment valuation.
         try:
-            address_latlon = {}
-            for row in addresses:
-                lat, lon = parse_float(row.get("DD_N")), parse_float(row.get("DD_E"))
-                std = (row.get("STD", "") or "").casefold().strip()
-                if std and lat and lon:
-                    address_latlon[std] = (lat, lon)
+            address_latlon = address_locator.full if address_locator else {}
             with bucket.blob(HOUSE_DEALS_FILE).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
                     bucket.blob(HOUSE_COORDS_FILE).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
                 house_model = property_models.HouseModel(
@@ -834,6 +842,22 @@ def round_value(value):
     return int(round(value / step) * step)
 
 
+def market_context(lat, lon, comparables, trend_index, show_address):
+    """Map points and local price trend for the result page; never breaks a valuation."""
+    if not (lat and lon):
+        return None
+    try:
+        locate = address_locator.locate if address_locator else (lambda _address: None)
+        return {
+            "target": {"lat": round(lat, 5), "lon": round(lon, 5)},
+            "comparables": market.map_points(comparables, locate, show_address),
+            "trend": market.local_trend(trend_index, lat, lon, date.today()) if trend_index else None,
+        }
+    except Exception:
+        logger.exception("Market context failed")
+        return None
+
+
 def value_house_or_land(q, area, city, is_house, land_area, land_type):
     model = house_model if is_house else land_model
     if model is None:
@@ -892,6 +916,9 @@ def value_house_or_land(q, area, city, is_house, land_area, land_type):
         "selection_method": method,
         "valuation_date": today.isoformat(),
         "comparables": result["comparables"],
+        "market": market_context(lat, lon, result["comparables"],
+                                 (model.engine if is_house else model.engines[land_type]).index,
+                                 show_address=False),
         "disclaimer": "Automātisks informatīvs aprēķins, nav sertificēts vērtējums.",
     }
     if is_house:
@@ -1783,6 +1810,10 @@ def valuation(
     # ATBILDE
     # --------------------------------------------------
 
+    target_latlon = (None, None)
+    if address_locator and target_address_row is not None:
+        target_latlon = address_locator.locate(target_address_row.get("STD")) or (None, None)
+
     return {
         "query": q,
         "city": city,
@@ -1858,7 +1889,8 @@ def valuation(
         "estimated_max": round(
             estimated_max
         ),
-        "comparables": comparable[:10]
+        "comparables": comparable[:10],
+        "market": market_context(*target_latlon, comparable[:10], apartment_sales_geo, show_address=True),
     }
 @app.get("/address-coordinate-debug")
 def address_coordinate_debug(

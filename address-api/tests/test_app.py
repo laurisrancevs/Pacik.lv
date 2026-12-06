@@ -124,3 +124,12 @@ def test_land_group_mapping():
     assert pm.land_group("0201") == "forest"
     assert pm.land_group("0601") == "building"
     assert pm.land_group("1201") == "other"
+
+
+def test_house_valuation_includes_market_context(client, models):
+    body = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Ogre",
+                                            "property_type": "Privātmāja"}).json()
+    ctx = body["market"]
+    assert ctx["target"] == {"lat": 56.816, "lon": 24.605}
+    assert len(ctx["comparables"]) == 10 and all(p["address"] is None for p in ctx["comparables"])
+    assert ctx["trend"] is None  # all test sales are in one year
