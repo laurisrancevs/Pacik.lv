@@ -58,6 +58,8 @@ def parse_float(value):
 address_coordinates = {}
 address_coordinates_without_postcode = {}
 
+# Without this, INFO lines (startup counts, CRM and retention reports) never reach Cloud Logging.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
