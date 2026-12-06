@@ -374,7 +374,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # The site on pacik.lv (and its redirects / Firebase default URL) calls this API from the browser.
+    allow_origins=[
+        "https://pacik.lv", "https://www.pacik.lv", "https://pacik-lv.web.app", "https://pacik-lv.firebaseapp.com",
+        "https://pacik-address-api-581028202745.europe-west1.run.app",
+        "http://localhost:8765", "http://127.0.0.1:8765",
+    ],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -407,6 +412,15 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(), camera=(), microphone=(), payment=()",
+}
+
+
 @app.middleware("http")
 async def guard_requests(request: Request, call_next):
     path = request.url.path
@@ -433,7 +447,10 @@ async def guard_requests(request: Request, call_next):
             for stale_key in [k for k, v in _rate_buckets.items() if not v or now - v[-1] > window]:
                 _rate_buckets.pop(stale_key, None)
 
-    return await call_next(request)
+    response = await call_next(request)
+    for header, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(header, value)
+    return response
 
 
 STATIC_CACHE_HEADERS = {"Cache-Control": "public, max-age=604800"}

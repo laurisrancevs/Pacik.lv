@@ -149,3 +149,12 @@ def test_apartment_unknown_address_is_not_found(client, monkeypatch):
     monkeypatch.setattr(pacik, "transactions", [{"Adreses standartpieraksts_DTG": "Meža iela 5 - 1, Ogre, Ogres nov., LV-5001"}])
     r = client.get("/valuation", params={"q": "Neeksistējoša iela 999", "area": 50, "city": "Rīga"})
     assert r.status_code == 404 and r.json()["detail"]["code"] == "address_not_found"
+
+
+def test_security_headers_and_cors(client):
+    r = client.get("/health", headers={"Origin": "https://pacik.lv"})
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert r.headers["access-control-allow-origin"] == "https://pacik.lv"
+    other = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
