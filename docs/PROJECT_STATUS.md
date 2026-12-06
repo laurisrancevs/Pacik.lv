@@ -1,12 +1,12 @@
 # PACIK.LV — Project status
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-06.
 
 ## Version deployed to production
 
 | Cloud Run service | Image commit | Resources |
 |---|---|---|
-| `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 4 vCPU, 16 GiB, min 0 / max 20 instances, CPU throttled |
+| `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 2 vCPU, 6 GiB, min 0 / max 20 instances, CPU throttled (resized 2026-12-06; ~2.4 GB used after start, cold start ~45 s) |
 | `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
 
 Firestore: the site uses database `pacik-eu` (europe-west1), whose rules release is `cloud.firestore/pacik-eu`
@@ -15,6 +15,26 @@ Firestore: the site uses database `pacik-eu` (europe-west1), whose rules release
 
 Both Cloud Run services are rebuilt automatically by Cloud Build triggers on every push to `main`
 (`cloudrun-pacik-address-api-…`, `cloudrun-pacik-lv-…`). There is no staging environment.
+
+Public site since 2026-12-06: **https://pacik.lv** (Firebase Hosting → Cloud Run `pacik-address-api`);
+`www.pacik.lv` redirects there. See docs/DEPLOYMENT.md.
+
+## Done 2026-12-06
+
+- Site launched on pacik.lv with a managed certificate; www redirect.
+- Result page: central value with a range bar, a "why a range" note, a map of comparable sales
+  (building address only for apartments, none for houses/land) and a local price trend chart.
+  Home: data facts band. Share image and Open Graph / canonical tags.
+- Final thank-you view; consultation link fixed (it showed an empty thank-you view) and now records
+  a consultation request after the normal flow.
+- Privacy policy published at `/privatums` (controller: Lauris, infokeypointrealty@gmail.com; not yet
+  reviewed by a lawyer). Consent version 2026-12-06.
+- Monthly retention job (Cloud Scheduler `pacik-lead-retention` → `/internal/retention`, OIDC).
+- Cold start cut from ~3.5 min to ~45 s: the 8.6 GB cadastre DB is no longer downloaded
+  (`LOAD_CADASTRE_DB=1` restores it); service resized from 4 vCPU / 16 GiB to 2 vCPU / 6 GiB.
+- CORS limited to the site's origins; security headers (HSTS, nosniff, frame DENY, referrer, permissions).
+- INFO logs reach Cloud Logging.
+- buildings.db rebuilt with the main building per address.
 
 ## Done (verified 2026-12-05)
 
@@ -71,12 +91,12 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 ## Not done
 
 - Pipedrive: no commission calculation; no reconciliation job for leads whose sync failed (docs/CRM.md).
-- Privacy policy page (legal text needs owner/legal review); the consent text currently refers to
-  the purpose only.
+- Privacy policy: lawyer review.
 - Market listings layer: SS.COM not pursued (owner decision 2026-12-06).
 - Rooms/floor not collected or used by the model; condition collected but not used.
-- Automated unit tests in CI; staging; budget alerts.
-- Remaining docs from CLAUDE.md §13 (ARCHITECTURE, DATA_SOURCES, DEPLOYMENT, API, SECURITY, ROADMAP, README, CHANGELOG).
+- Staging environment.
+- Content-Security-Policy (inline scripts first need moving out of `index.html`).
+- Static front end on the CDN, so the page opens instantly even while the API cold-starts.
 
 ## Data sources (checked 2026-12-05)
 
@@ -91,18 +111,16 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 
 ## Blockers and risks
 
-1. **GDPR:** Firestore is in `nam5` (USA) and holds phone numbers. Move to an EU location or backend storage.
-2. **Cost / cold start:** each API instance downloads the 8.6 GB `cadastre.db` into in-memory
-   `/tmp`, so it needs 16 GiB and a new revision takes about 3 minutes to start. The valuation only uses
-   it for evidence metadata.
-3. **Performance:** linear scans over 611k addresses and 231k deals per request (0.2–5 s).
-4. **Security:**
-   - CORS is still `*` (the final domain is not decided yet).
-   - The rate limit applies per instance, not globally.
-   - Services run as the default compute service account.
-5. **Process:** push to `main` deploys straight to production; the trigger regex `main` is unanchored.
+1. **Data deadline:** VZD keeps the old deal datasets only until the end of 2026; the refresh must move
+   to the successor datasets (docs/DATA_SOURCES.md).
+2. **Cold start:** with min 0 instances, the first visitor after a quiet period waits ~45 s (page and
+   API share the service). Keeping one instance warm costs about 30–40 USD per month: needs the
+   owner's approval.
+3. **Performance:** apartment valuation still scans 611k addresses and 231k deals per request (0.5–2 s).
+4. **Security:** the rate limit is per instance, not global; services run as the default compute
+   service account.
+5. **Process:** push to `main` deploys straight to production (no staging).
 6. Two copies of `index.html` (repo root and `address-api/`) must stay identical.
-7. Budget alerts unknown (the Billing Budget API is disabled).
 
 ## History
 
@@ -119,8 +137,8 @@ Both Cloud Run services are rebuilt automatically by Cloud Build triggers on eve
 
 ## Next tasks
 
-1. Verify the first real lead and its `leadEvents` in Firestore after deploy.
-2. Pipedrive: reconciliation job; commission once the owner gives the rate.
-3. Website quality: SEO meta/structured data, performance, accessibility, privacy policy page, rate limiting, close debug endpoints.
-4. Valuation: use condition/floor; house material; cadastral value zones; separate calibration window.
-5. Cold start / memory: slimmer cadastre lookup.
+1. Move the data refresh to the VZD successor datasets before 2026-12-31.
+2. Serve the static page from the CDN; decide (owner) on one warm instance.
+3. Pipedrive: reconciliation job; commission once the owner gives the rate.
+4. Valuation: use condition/floor; house material; separate calibration window.
+5. Staging service and CSP.
