@@ -17,7 +17,7 @@ Read this file at the start of every session. Verified current system state alwa
 
 PACIK.LV is a free automated property valuation platform for Latvia (apartments, private houses, land). Business goal: identify likely sellers before they list on SS.COM, capture contact details and sale motivation, and push leads into Pipedrive CRM. Long term it should be sellable to other agents and companies (B2B). A separate "PACIK AI Agent" is a future product: design for it, but do not build it before the core product is stable.
 
-Domains owned: `pacik.lv`, `parcik.lv`. Grammatically correct Latvian is "par cik". The public brand name and primary domain are **undecided**. Keep the technical name PACIK.LV and do not change domain configuration without the owner's agreement.
+Domains owned: `pacik.lv`, `parcik.lv`. Grammatically correct Latvian is "par cik". On 2026-12-06 the owner asked to launch the site publicly on **pacik.lv** (www.pacik.lv redirects there); see `docs/DEPLOYMENT.md`. Do not change domain configuration further without the owner's agreement.
 
 ## 3. Infrastructure (as last known; verify)
 
