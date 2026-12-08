@@ -1,0 +1,333 @@
+"""Unit and API tests. No network: the PACIK valuation API and Firestore are faked."""
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from pacik_agent import classify, pipeline, scoring  # noqa: E402
+from pacik_agent.models import ListingRecord  # noqa: E402
+from pacik_agent.normalize import normalize_address, normalize_phone, parse_number  # noqa: E402
+from pacik_agent.service import AgentService  # noqa: E402
+from pacik_agent.sources import CsvExportSource, PacikSubmissionsSource  # noqa: E402
+from pacik_agent.store import Store  # noqa: E402
+from pacik_agent.valuation import PacikValuationClient, commission, split_address  # noqa: E402
+
+DEMO_CSV = Path(__file__).resolve().parents[1] / "sample_data" / "DEMO_listings.csv"
+TODAY = date(2026, 12, 8)
+
+
+class FakeValuer:
+    def __init__(self, value=120_000):
+        self.value_eur = value
+        self.calls = 0
+
+    def value(self, prop):
+        self.calls += 1
+        if prop["property_type"] == "land":
+            return {"status": "insufficient_data", "message": "Par maz darījumu"}
+        return {"status": "ok", "estimated_value": self.value_eur, "estimated_min": self.value_eur * 0.9,
+                "estimated_max": self.value_eur * 1.1, "price_per_m2": 2000, "comparable_count": 12,
+                "confidence": "Vidēja", "comparables": []}
+
+
+def rec(**kw):
+    base = dict(source="t", source_id="1", property_type="apartment", address="Brīvības iela 1, Rīga",
+                city="Rīga", price=100_000, area=50, rooms=2, floor=3)
+    base.update(kw)
+    return ListingRecord(**base)
+
+
+@pytest.fixture
+def svc():
+    return AgentService(Store(), FakeValuer())
+
+
+# ------------------------------------------------------------ normalise
+
+def test_normalize_address_ignores_accents_noise_and_postcode():
+    assert normalize_address("Brīvības iela 100, Rīga, LV-1001") == normalize_address("brivibas 100 riga")
+
+
+def test_parse_number_formats():
+    assert parse_number("125 000") == 125000
+    assert parse_number("€ 99 900") == 99900
+    assert parse_number("55,5") == 55.5
+    assert parse_number("") is None
+
+
+def test_phone_normalisation():
+    assert normalize_phone("20 000 000") == "+37120000000"
+    assert normalize_phone("+371 2000 0000") == "+37120000000"
+    assert normalize_phone("123") is None
+
+
+def test_split_address_like_site():
+    assert split_address("Brīvības iela 100, Rīga, LV-1050") == ("Brīvības iela 100", "Rīga")
+
+
+# ------------------------------------------------------------ classify
+
+def test_owner_negation_beats_agent_word():
+    result = classify.classify_seller("Pārdodu pats. Aģentus lūdzu netraucēt!")
+    assert result["seller_type"] == "owner"
+
+
+def test_agent_phrases():
+    result = classify.classify_seller("Mūsu birojs piedāvā ekskluzīvi, objekta nr. 5")
+    assert result["seller_type"] == "agent" and result["confidence"] >= 0.6
+
+
+def test_declared_type_wins():
+    assert classify.classify_seller("bez starpniekiem", declared="agent")["seller_type"] == "agent"
+
+
+def test_many_listings_on_one_phone_means_agent():
+    assert classify.classify_seller("", phone_listing_count=6)["seller_type"] == "agent"
+
+
+def test_unknown_without_evidence():
+    assert classify.classify_seller("Labs dzīvoklis")["seller_type"] == "unknown"
+
+
+def test_sensitive_words_are_not_urgency():
+    text = "Pārdodu šķiršanās dēļ"
+    assert classify.urgency_signals(text) == []
+    assert classify.sensitive_mentions(text)
+
+
+# ------------------------------------------------------------ pipeline
+
+def test_price_history_and_drop(svc):
+    pipeline.ingest(svc.store, "default", rec(price=110_000, observed_at=date(2026, 10, 1)))
+    result = pipeline.ingest(svc.store, "default", rec(price=99_000, observed_at=date(2026, 11, 1)))
+    assert result["price_changed"]
+    metrics = pipeline.listing_metrics(svc.store, result["listing_id"], TODAY)
+    assert metrics["price_reductions"] == 1
+    assert metrics["price_drop_pct"] == pytest.approx(0.1)
+    assert metrics["days_on_market"] == (TODAY - date(2026, 10, 1)).days
+
+
+def test_cross_source_duplicate_links_one_property(svc):
+    a = pipeline.ingest(svc.store, "default", rec(source="a", address="Brīvības iela 1, Rīga, LV-1010"))
+    b = pipeline.ingest(svc.store, "default", rec(source="b", address="Brivibas 1, Riga", area=50.8))
+    assert a["property_id"] == b["property_id"]
+    assert b["duplicate_of"] == [a["listing_id"]]
+
+
+def test_different_flats_in_same_building_stay_separate(svc):
+    a = pipeline.ingest(svc.store, "default", rec(source_id="1", area=50, rooms=2))
+    b = pipeline.ingest(svc.store, "default", rec(source_id="2", area=80, rooms=3))
+    assert a["property_id"] != b["property_id"]
+
+
+def test_relisting_detected(svc):
+    first = pipeline.ingest(svc.store, "default", rec(source_id="old", observed_at=date(2026, 9, 1)))
+    pipeline.mark_missing_as_removed(svc.store, "default", "t", set(), date(2026, 9, 10))
+    second = pipeline.ingest(svc.store, "default", rec(source_id="new", observed_at=date(2026, 11, 1)))
+    assert second["relisted_from"] == first["listing_id"]
+    metrics = pipeline.listing_metrics(svc.store, second["listing_id"], TODAY)
+    assert metrics["times_relisted"] == 1
+    assert metrics["days_on_market"] >= (TODAY - date(2026, 9, 1)).days
+
+
+def test_invalid_records_skipped(svc):
+    assert pipeline.ingest(svc.store, "default", rec(property_type="castle"))["action"] == "skipped"
+    assert pipeline.ingest(svc.store, "default", rec(price=1))["action"] == "skipped"
+
+
+def test_contact_dropped_when_not_allowed(svc):
+    r = pipeline.ingest(svc.store, "default", rec(contact_phone="20000000", contact_allowed=False))
+    assert svc.store.one("SELECT contact_phone FROM listings WHERE id=?", (r["listing_id"],))["contact_phone"] is None
+
+
+def test_unsafe_urls_dropped(svc):
+    r = pipeline.ingest(svc.store, "default", rec(url="javascript:alert(1)"))
+    assert svc.store.one("SELECT url FROM listings WHERE id=?", (r["listing_id"],))["url"] is None
+
+
+# ------------------------------------------------------------ scoring
+
+def _score(svc, **kw):
+    r = pipeline.ingest(svc.store, "default", rec(**kw))
+    svc.rescore([r["listing_id"]], today=TODAY)
+    return svc.card(r["listing_id"], TODAY)
+
+
+def test_owner_scores_above_agent(svc):
+    owner = _score(svc, source_id="o", description="bez starpniekiem")
+    agent = _score(svc, source_id="a", area=70, description="mūsu birojs piedāvā, objekta nr. 9")
+    assert owner["score"] > agent["score"]
+
+
+def test_score_is_sum_of_reasons_and_bounded(svc):
+    card = _score(svc, description="bez starpniekiem, steidzami", published_at=date(2026, 1, 1))
+    assert 0 <= card["score"] <= 100
+    assert card["score"] == max(0, min(100, sum(r["points"] for r in card["score_reasons"])))
+    assert all(r["reason"] for r in card["score_reasons"])
+
+
+def test_declared_intent_makes_hot(svc):
+    card = _score(svc, source="pacik_submissions", source_id="s1", declared_intent="sell_soon",
+                  contact_allowed=True, contact_phone="20000000", price=None)
+    assert card["priority"] == "HOT"
+    assert card["contact"]["phone"] == "+37120000000"
+
+
+def test_outcome_lowers_score(svc):
+    card = _score(svc, description="bez starpniekiem")
+    after = svc.record_outcome(card["id"], "has_agent", "Jau sadarbojas", "test")
+    assert after["score"] < card["score"]
+    assert svc.store.one("SELECT COUNT(*) n FROM audit_log")["n"] == 1
+
+
+def test_overpriced_vs_valuation(svc):
+    card = _score(svc, price=150_000)  # FakeValuer says 120k
+    assert any(r["signal"] == "price_vs_value" for r in card["score_reasons"])
+    assert card["price_vs_value"] == pytest.approx(0.25)
+
+
+def test_priority_bands():
+    assert scoring.priority(80) == "HOT" and scoring.priority(50) == "WARM" and scoring.priority(10) == "COLD"
+
+
+def test_commission():
+    assert commission(100_000, 0.03) == 3000
+    assert commission(20_000, 0.03, minimum=1500) == 1500
+    assert commission(None, 0.03) is None
+
+
+def test_valuation_cached(svc):
+    _score(svc, source_id="1")
+    _score(svc, source="other", source_id="2")  # same property
+    assert svc.valuer.calls == 1
+
+
+# ------------------------------------------------------------ sources
+
+def test_demo_csv_import(svc):
+    stats = svc.run_import(CsvExportSource(DEMO_CSV.read_text(encoding="utf-8")), today=TODAY)
+    assert stats["created"] == 5 and stats["updated"] == 1
+    assert stats["price_changes"] == 1 and stats["duplicates"] == 1
+    assert len(stats["rejected"]) == 1
+    leads = svc.leads(limit=50)
+    assert all(c["is_demo"] for c in leads)
+    assert not any(c["seller_type"] == "agent" for c in leads)
+    assert len({c["property_id"] for c in leads}) == len(leads)  # duplicates collapsed
+    drops = svc.leads(only_price_drops=True)
+    assert [c["source_id"] for c in drops] == ["D-1001"]
+    assert svc.dashboard()["totals"]["demo"] == 5
+
+
+def test_csv_requires_columns():
+    with pytest.raises(ValueError):
+        list(CsvExportSource("a,b\n1,2\n").fetch())
+
+
+class _Doc:
+    def __init__(self, id_, data):
+        self.id, self._d = id_, data
+
+    def to_dict(self):
+        return self._d
+
+
+class _Coll:
+    def __init__(self, docs):
+        self.docs = docs
+
+    def stream(self):
+        return iter(self.docs)
+
+
+class FakeFirestore:
+    def __init__(self, cols):
+        self.cols = cols
+
+    def collection(self, name):
+        return _Coll(self.cols.get(name, []))
+
+
+def test_pacik_submissions_source():
+    db = FakeFirestore({
+        "submissions": [
+            _Doc("abc1234567", {"propertyType": "Dzīvoklis", "address": "Brīvības iela 1, Rīga, LV-1010",
+                                "city": "Rīga", "area": "50", "phone": "+37120000000", "name": "Tests",
+                                "privacyConsent": True, "createdAt": "2026-12-01"}),
+            _Doc("noconsent01", {"propertyType": "Dzīvoklis", "address": "X 1", "area": "40",
+                                 "privacyConsent": False, "createdAt": "2026-12-01"}),
+        ],
+        "leadEvents": [_Doc("e1", {"type": "sale_intent", "submissionId": "abc1234567",
+                                   "sellingTime": "Vēlos pārdot tuvākajā laikā", "createdAt": "2026-12-01"})],
+    })
+    records = list(PacikSubmissionsSource(db=db, days=3650).fetch())
+    assert [r.source_id for r in records] == ["abc1234567"]
+    assert records[0].declared_intent == "sell_soon" and records[0].contact_allowed
+
+
+# ------------------------------------------------------------ valuation client
+
+def test_valuation_client_maps_errors(monkeypatch):
+    client = PacikValuationClient("http://x")
+    monkeypatch.setattr(client, "_get", lambda path, params: (
+        404, {"detail": {"code": "insufficient_comparables", "message": "maz"}}))
+    prop = {"property_type": "apartment", "area": 50, "land_area": None, "land_type": None,
+            "address": "Brīvības iela 1, Rīga, LV-1010", "city": "Rīga"}
+    assert client.value(prop)["status"] == "insufficient_data"
+    calls = []
+    monkeypatch.setattr(client, "_get", lambda path, params: (calls.append(params) or (
+        200, {"estimated_value": 100000, "estimated_min": 90000, "estimated_max": 110000,
+              "comparable_count": 9, "confidence_label": "Augsta", "comparables": []})))
+    result = client.value(prop)
+    assert result["status"] == "ok" and result["price_per_m2"] == 2000
+    assert calls[0]["q"] == "Brīvības iela 1" and calls[0]["property_type"] == "Dzīvoklis"
+
+
+# ------------------------------------------------------------ API
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from pacik_agent import api
+    monkeypatch.setenv("AGENT_API_TOKEN", "secret-test-token")
+    monkeypatch.delenv("AGENT_DB_GCS", raising=False)
+    api._state["service"] = AgentService(Store(), FakeValuer())
+    yield TestClient(api.app)
+    api._state.clear()
+
+
+def test_api_requires_token(client):
+    assert client.get("/api/v1/leads").status_code == 401
+    assert client.get("/health").status_code == 200
+
+
+def test_api_flow(client):
+    h = {"Authorization": "Bearer secret-test-token"}
+    with DEMO_CSV.open("rb") as fh:
+        r = client.post("/api/v1/import/csv", files={"file": ("demo.csv", fh, "text/csv")}, headers=h)
+    assert r.status_code == 200, r.text
+    leads = client.get("/api/v1/leads", headers=h).json()
+    assert leads and leads[0]["score"] >= leads[-1]["score"]
+    lid = leads[0]["id"]
+    assert client.get(f"/api/v1/leads/{lid}", headers=h).json()["id"] == lid
+    r = client.post(f"/api/v1/leads/{lid}/outcome", json={"outcome": "callback"}, headers=h)
+    assert r.json()["contact_outcome"] == "callback"
+    assert client.post(f"/api/v1/leads/{lid}/outcome", json={"outcome": "bad"}, headers=h).status_code == 422
+    assert client.get("/api/v1/dashboard", headers=h).json()["totals"]["properties"] == 4
+    assert any(s["key"] == "ss_com" and not s["enabled"] for s in client.get("/api/v1/sources", headers=h).json())
+    page = client.get("/")
+    assert page.status_code == 200 and "PACIK AI Agent" in page.text
+
+
+def test_api_fails_closed_without_token_in_production(monkeypatch):
+    from fastapi.testclient import TestClient
+    from pacik_agent import api
+    monkeypatch.delenv("AGENT_API_TOKEN", raising=False)
+    monkeypatch.setenv("AGENT_REQUIRE_AUTH", "1")
+    api._state["service"] = AgentService(Store(), FakeValuer())
+    try:
+        assert TestClient(api.app).get("/api/v1/leads").status_code == 503
+    finally:
+        api._state.clear()

@@ -1,0 +1,140 @@
+"""SQLite store for listings, properties, price history, scores and agent actions.
+
+Why SQLite: one agent, a few thousand listings, zero running cost, trivially
+backed up as one file (to Cloud Storage, see storage_sync.py). Every table has a
+`tenant_id` so the move to PostgreSQL/Firestore for multi-company SaaS is a
+storage swap, not a redesign.
+"""
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import date
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS properties (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    property_type TEXT NOT NULL,
+    address TEXT NOT NULL DEFAULT '',
+    address_norm TEXT NOT NULL DEFAULT '',
+    address_key TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
+    area REAL, rooms INTEGER, floor INTEGER, land_area REAL, land_type TEXT, condition TEXT,
+    valuation_json TEXT, valuation_status TEXT, valuation_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_properties_key ON properties(tenant_id, property_type, address_key);
+
+CREATE TABLE IF NOT EXISTS listings (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    property_id INTEGER NOT NULL REFERENCES properties(id),
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    url TEXT, title TEXT, description TEXT,
+    price REAL,
+    photo_url TEXT,
+    seller_type_declared TEXT,
+    seller_type TEXT, seller_confidence REAL, seller_evidence TEXT,
+    contact_name TEXT, contact_phone TEXT, contact_email TEXT,
+    contact_allowed INTEGER NOT NULL DEFAULT 0,
+    declared_intent TEXT,
+    published_at TEXT,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    relisted_from INTEGER REFERENCES listings(id),
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    contact_outcome TEXT, contact_outcome_at TEXT, notes TEXT,
+    score INTEGER, score_json TEXT, scored_at TEXT,
+    UNIQUE (tenant_id, source, source_id)
+);
+CREATE INDEX IF NOT EXISTS ix_listings_property ON listings(property_id);
+CREATE INDEX IF NOT EXISTS ix_listings_phone ON listings(tenant_id, contact_phone);
+
+CREATE TABLE IF NOT EXISTS price_history (
+    id INTEGER PRIMARY KEY,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    observed_at TEXT NOT NULL,
+    price REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_price_history_listing ON price_history(listing_id);
+
+CREATE TABLE IF NOT EXISTS import_runs (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    stats_json TEXT,
+    error TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    listing_id INTEGER,
+    details_json TEXT
+);
+"""
+
+
+class Store:
+    def __init__(self, path: str = ":memory:"):
+        self.path = path
+        self._lock = threading.RLock()
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(SCHEMA)
+
+    @contextmanager
+    def tx(self):
+        with self._lock:
+            try:
+                yield self.conn
+                self.conn.commit()
+            except Exception:
+                self.conn.rollback()
+                raise
+
+    def query(self, sql: str, params=()) -> list[dict]:
+        with self._lock:
+            return [dict(row) for row in self.conn.execute(sql, params).fetchall()]
+
+    def one(self, sql: str, params=()) -> dict | None:
+        rows = self.query(sql, params)
+        return rows[0] if rows else None
+
+    def checkpoint(self):
+        """Fold the WAL into the main file so a single-file copy is complete."""
+        with self._lock:
+            if self.path != ":memory:":
+                self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def close(self):
+        with self._lock:
+            self.conn.close()
+
+    # ---------------------------------------------------------------- audit
+    def audit(self, tenant_id: str, actor: str, action: str, listing_id=None, details=None):
+        with self.tx() as conn:
+            conn.execute(
+                "INSERT INTO audit_log (tenant_id, at, actor, action, listing_id, details_json) "
+                "VALUES (?, datetime('now'), ?, ?, ?, ?)",
+                (tenant_id, actor, action, listing_id, json.dumps(details or {}, ensure_ascii=False)),
+            )
+
+
+def iso(value) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)

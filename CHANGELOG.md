@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-08
+- PACIK AI Agent phase 1 MVP on branch `feature/pacik-ai-agent` (`ai-agent/`, separate service, not deployed): legal-source connectors, listing DB with dedup, price history and relisting, owner/agent classifier, PACIK valuation integration, explainable 0–100 seller score, dashboard and API. See PROGRESS.md.
+
 ## 2026-12-06
 - Privacy policy and site footer: contact e-mail changed to infoparcik@gmail.com (controller stays "Lauris, PACIK.LV uzturētājs").
 - "Piesakies konsultācijai" now opens a short contacts-only form (name, phone, e-mail, privacy consent). It is stored as a `submissions` document with `kind: "consultation"` (new Firestore rule shape) and synced to Pipedrive as a WARM lead "Konsultācija, <name>" with a call activity and no valuation.

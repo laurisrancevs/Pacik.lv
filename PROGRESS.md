@@ -1,0 +1,65 @@
+# PACIK AI Agent — progress
+
+Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). Website status: `docs/PROJECT_STATUS.md`.
+
+## 2026-12-08 — Phase 1 MVP
+
+### Audit (verified)
+
+- Live API `pacik-address-api` answers `/health`. It has 611,071 addresses and 231,420 apartment deals.
+- The `/valuation` endpoint works for apartments (Brīvības iela 100, Rīga: 81,216 €) and houses (Stacijas iela 33, Ikšķile: 144,000 €, 25 deals).
+- Branch `feature/pacik-ai-agent` had a 109-line prototype: `scoring.py`, `import_listings.py`, `test_scoring.py`. The new package `ai-agent/pacik_agent` replaces it. Its rules (owner > agent, price drop, dedup by source id, contact off by default, invalid price rejected) are kept and covered by the new tests.
+- Branch `pacik-ai-agent-mvp` has a 55-line FastAPI stub that reads a CSV from Cloud Storage. It is superseded and was not merged.
+- No legal listing feed is available today. The owner ruled out ss.com. Facebook and City24 forbid automated collection. The only real sources are the PACIK.LV leads (Firestore) and authorised CSV exports.
+
+### Done
+
+- Modular source connectors, each with a stated legal status. CSV export and PACIK.LV submissions are connected. SS.COM, Facebook, City24, Pipedrive and manual entry are listed as not connected, with the reason.
+- SQLite store with `tenant_id` on every table. It is mirrored to Cloud Storage for Cloud Run.
+- Deduplication links listings across sources by normalised address + area ±3% + rooms + floor. Different flats in one building stay separate.
+- Price history, price cuts, days on market and relisting detection. A removed listing is never treated as sold.
+- Owner vs agent classifier with confidence and evidence. It uses: phrases (negations such as "aģentus lūdzu netraucēt" handled), the source's declared type, and one phone number appearing in many listings.
+- Urgency phrases. Sensitive words (divorce, death, illness, debt, inheritance, auction) are deliberately ignored.
+- PACIK valuation integration with address resolution against the VZD register. It reports "address not found" or "too few deals" honestly, and caches results for 30 days.
+- Explainable 0–100 score, HOT/WARM/COLD, next action and commission (3% assumed).
+- Recording call outcomes changes the score and is written to the audit log.
+- Dashboard in Latvian:
+  - sections: overview, priority, new, price cuts, all, sources and import;
+  - property card with score reasons, valuation, comparables, price history, duplicates and contact (only if allowed);
+  - DEMO marking, mobile layout.
+- API protected by a bearer token. It fails closed in production without a token. It sets security headers and noindex.
+- Dockerfile and a deploy recipe in `ai-agent/README.md`.
+- CI runs the agent tests.
+
+### Tests run
+
+- `ai-agent/tests/test_agent.py`: 32 passed (unit, pipeline, scoring, sources with a fake Firestore, API with the token).
+- Live: the demo CSV was imported against the real PACIK valuation API. Results:
+  - The apartment and house got values.
+  - The made-up land address correctly returned "address not found".
+- Browser check of the dashboard at desktop and 375 px width:
+  - The card opens.
+  - Recording a call outcome rescored the lead (80 → 90).
+  - No console errors.
+
+### Not done / open
+
+- **Not deployed.** The Cloud Run service `pacik-ai-agent` is prepared but not created.
+- PACIK.LV submissions import: the code is tested with a fake Firestore. It has not been run against production Firestore yet. It needs the service account's read access.
+- Commission rate: the owner should confirm it (3% assumed).
+- No real listing feed. The system needs a legal source, such as a partner agreement or a portal API.
+
+### Technical decisions
+
+- SQLite + Cloud Storage instead of Cloud SQL. This costs 0 € for one user. The `tenant_id` columns make the later move to PostgreSQL a storage swap.
+- Phase 1 uses rules, not an LLM. Every point is explainable and testable. Gemini comes in phase 2 for text, and only next to the rules.
+- The agent calls the existing `/valuation` endpoint, so there is one valuation model.
+- Separate Cloud Run service. The public site is untouched.
+
+## Next tasks (phase 2)
+
+1. Deploy `pacik-ai-agent` and import the real PACIK.LV leads.
+2. Pipedrive: duplicate check and lead creation after the agent approves (test pipeline first).
+3. Telegram daily plan at 07:00 Riga time (Cloud Scheduler → `/internal/daily-plan`).
+4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
+5. Manual property entry form in the dashboard.

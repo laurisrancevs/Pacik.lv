@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>PACIK AI Agent</title>
+<style>
+:root{--bg:#f7f7f8;--panel:#fff;--line:#e6e6ea;--text:#17171c;--muted:#6b6b76;--accent:#4f46e5;--hot:#dc2626;--warm:#d97706;--cold:#64748b;--ok:#059669;--radius:10px}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0f12;--panel:#17171c;--line:#2a2a31;--text:#ececf1;--muted:#9a9aa6;--accent:#818cf8}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header b{font-size:15px}header .ver{color:var(--muted);font-size:12px}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+nav button{border:0;background:none;color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;font:inherit}
+nav button.on{background:var(--bg);color:var(--text);font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.kpi .n{font-size:24px;font-weight:650}.kpi .l{color:var(--muted);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+select,input,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text)}
+button.btn{font:inherit;padding:7px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px;cursor:pointer}
+.row:hover{border-color:var(--accent)}
+.score{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff}
+.HOT{background:var(--hot)}.WARM{background:var(--warm)}.COLD{background:var(--cold)}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.tag.demo{border-color:#f59e0b;color:#b45309}.tag.drop{border-color:var(--hot);color:var(--hot)}
+.price{text-align:right;font-weight:600}.price .small{font-weight:400}
+.drawer{position:fixed;inset:0 0 0 auto;width:min(560px,100%);background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:20px;transform:translateX(100%);transition:transform .2s;z-index:10}
+.drawer.open{transform:none}.close{float:right}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--muted)}dd{margin:0}
+.reason{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:4px 0}
+.pos{color:var(--ok)}.neg{color:var(--hot)}
+table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}main,.panel,.row>div{min-width:0}
+.notice{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;padding:8px 12px;border-radius:8px;margin-bottom:12px}
+@media (prefers-color-scheme:dark){.notice{background:#3a2412;color:#fdba74;border-color:#7c2d12}}
+@media (max-width:600px){main{padding:12px}.row{grid-template-columns:44px 1fr}.row .price{grid-column:2;text-align:left}.score{width:40px;height:40px}}
+</style>
+</head>
+<body>
+<header><b>PACIK AI Agent</b><span class="ver" id="ver"></span><span style="flex:1"></span>
+<button class="btn" id="logout" title="Aizmirst piekļuves atslēgu">Iziet</button></header>
+<nav id="nav"></nav>
+<main id="main"><p class="muted">Ielādē…</p></main>
+<aside class="drawer" id="drawer"></aside>
+<script>
+"use strict";
+const TABS=[["dash","Pārskats"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["sources","Datu avoti un imports"]];
+const TYPE={apartment:"Dzīvoklis",house:"Māja",land:"Zeme"};
+const SELLER={owner:"Īpašnieks",agent:"Aģents",unknown:"Nezināms"};
+const OUTCOMES={no_answer:"Neatbildēja",callback:"Piezvanīt vēlāk",interested:"Ieinteresēts",not_interested:"Nav ieinteresēts",has_agent:"Jau ar aģentu",signed:"Līgums noslēgts"};
+const STAT={created:"jauni",updated:"atjaunināti",skipped:"izlaisti",price_changes:"cenu izmaiņas",duplicates:"dublikāti",relisted:"atkārtoti publicēti",removed:"noņemti"};
+let tab="dash";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=n=>n==null?"—":new Intl.NumberFormat("lv-LV",{maximumFractionDigits:0}).format(n)+" €";
+const pct=n=>n==null?"—":(n>0?"+":"")+(n*100).toFixed(1)+" %";
+function token(){try{return sessionStorage.getItem("agentToken")||""}catch(e){return ""}}
+async function api(path,opts={}){
+  const headers=Object.assign({},opts.headers||{});const t=token();if(t)headers.Authorization="Bearer "+t;
+  const r=await fetch(path,Object.assign({},opts,{headers}));
+  if(r.status===401||r.status===503&&!t){const v=prompt("Ievadi PACIK AI Agent piekļuves atslēgu:");if(v){try{sessionStorage.setItem("agentToken",v)}catch(e){}return api(path,opts)}}
+  if(!r.ok){let d;try{d=(await r.json()).detail}catch(e){}throw new Error(typeof d==="string"?d:("Kļūda "+r.status))}
+  return r.json();
+}
+function nav(){document.getElementById("nav").innerHTML=TABS.map(([k,l])=>`<button class="${k===tab?"on":""}" data-tab="${k}">${l}</button>`).join("")}
+document.getElementById("nav").onclick=e=>{const k=e.target.dataset.tab;if(k){tab=k;nav();render()}};
+document.getElementById("logout").onclick=()=>{try{sessionStorage.removeItem("agentToken")}catch(e){}location.reload()};
+function row(c){
+  const p=c.priority||"COLD";const drop=c.price_drop_pct>0?`<span class="tag drop">−${(c.price_drop_pct*100).toFixed(0)}%</span>`:"";
+  return `<div class="row" data-id="${c.id}"><div class="score ${p}">${c.score??"–"}</div>
+  <div><div><b>${esc(c.address||c.city)}</b></div>
+  <div class="small muted">${TYPE[c.property_type]||""} · ${c.area?c.area+" m²":c.land_area?c.land_area+" m² zeme":""}${c.rooms?" · "+c.rooms+" ist.":""} · ${esc(SELLER[c.seller_type]||"")} · ${c.days_on_market} d. tirgū</div>
+  <div>${c.is_demo?'<span class="tag demo">DEMO — nav reāli dati</span>':""}${drop}${c.times_relisted?'<span class="tag">atkārtoti publicēts</span>':""}<span class="tag">${esc(c.source)}</span>${c.contact_outcome?`<span class="tag">${esc(OUTCOMES[c.contact_outcome])}</span>`:""}</div>
+  <div class="small">${esc(c.next_action||"")}</div></div>
+  <div class="price">${eur(c.price)}<div class="small muted">${c.valuation&&c.valuation.status==="ok"?"Vērt. "+eur(c.valuation.estimated_value)+" ("+pct(c.price_vs_value)+")":""}</div><div class="small muted">Kom. ${eur(c.commission_eur)}</div></div></div>`;
+}
+function listHtml(items,empty){return items.length?`<div class="list">${items.map(row).join("")}</div>`:`<p class="muted">${empty}</p>`}
+async function render(){
+  const m=document.getElementById("main");
+  try{
+    if(tab==="dash"){
+      const [d,top]=await Promise.all([api("/api/v1/dashboard"),api("/api/v1/leads?min_score=45&limit=10")]);const t=d.totals;
+      m.innerHTML=`${t.demo?`<div class="notice">Datubāzē ir ${t.demo} DEMO ieraksti — tie nav reāli sludinājumi.</div>`:""}
+      <div class="kpis">${[["Īpašumi",t.properties],["Aktīvi sludinājumi",t.active],["HOT",t.hot],["WARM",t.warm],["Nesazvanīti (WARM+)",t.uncontacted],["Cenu samazinājumi",d.price_drops],["Īpašnieki",t.owners],["Aģentu sludinājumi",t.agents]].map(([l,n])=>`<div class="kpi"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}</div>
+      <div class="panel"><h2>Šodien zvanīt (score ≥ 45)</h2>${listHtml(top,"Nav potenciālo klientu ar augstu prioritāti. Importē datus sadaļā “Datu avoti un imports”.")}</div>
+      <div class="panel"><h2>Pēdējie importi</h2>${d.imports.length?`<table><tr><th>Avots</th><th>Laiks (UTC)</th><th>Rezultāts</th></tr>${d.imports.map(r=>`<tr><td>${esc(r.source)}</td><td>${esc(r.started_at)}</td><td class="small">${r.error?'<span class="neg">'+esc(r.error)+"</span>":esc(Object.entries(r.stats).map(([k,v])=>(STAT[k]||k)+": "+v).join(", "))}</td></tr>`).join("")}</table>`:'<p class="muted">Vēl nav importu.</p>'}
+      <p class="small muted">Komisija aprēķināta ar pieņemto likmi ${(d.commission_rate*100).toFixed(1)} %. Punkti ir ieteikums, ne fakts — pirms saziņas vienmēr pārbaudi.</p></div>`;
+    }else if(tab==="sources"){
+      const s=await api("/api/v1/sources");
+      m.innerHTML=`<div class="panel"><h2>Imports</h2>
+      <p class="small muted">CSV kolonnas: source, source_id, property_type, address, city, price, area, rooms, floor, land_area, land_type, condition, title, description, url, photo_url, photo_allowed, seller_type, published_at, observed_at, contact_name, contact_phone, contact_email, contact_allowed, authorized_source, is_demo. Rindas bez authorized_source=true tiek noraidītas.</p>
+      <div class="filters"><input type="file" id="csv" accept=".csv,text/csv"><button class="btn primary" id="up">Importēt CSV</button><button class="btn" id="subs">Importēt PACIK.LV pieteikumus</button></div><pre id="res" class="small"></pre></div>
+      <div class="panel"><h2>Datu avoti</h2><table><tr><th>Avots</th><th>Statuss</th><th>Juridiskais pamats</th></tr>${s.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.enabled?'<span class="pos">Pieslēgts</span>':'<span class="muted">Nav pieslēgts</span>'}<div class="small muted">${esc(x.status_note)}</div></td><td class="small">${esc(x.legal_basis)}</td></tr>`).join("")}</table></div>`;
+      const out=document.getElementById("res");
+      document.getElementById("up").onclick=async()=>{const f=document.getElementById("csv").files[0];if(!f)return;out.textContent="Importē…";const fd=new FormData();fd.append("file",f);try{out.textContent=JSON.stringify(await api("/api/v1/import/csv",{method:"POST",body:fd}),null,2)}catch(e){out.textContent=e.message}};
+      document.getElementById("subs").onclick=async()=>{out.textContent="Importē…";try{out.textContent=JSON.stringify(await api("/api/v1/import/pacik-submissions",{method:"POST"}),null,2)}catch(e){out.textContent=e.message}};
+    }else{
+      const since=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+      const base={top:"min_score=45",new:"since="+since,drops:"price_drops=true",all:"status="}[tab];
+      m.innerHTML=`<div class="filters"><select id="ft"><option value="">Visi tipi</option><option value="apartment">Dzīvokļi</option><option value="house">Mājas</option><option value="land">Zeme</option></select>
+      <label class="small"><input type="checkbox" id="fa"> rādīt arī aģentu sludinājumus</label></div><div id="items" class="muted">Ielādē…</div>`;
+      const load=async()=>{const ft=document.getElementById("ft").value,fa=document.getElementById("fa").checked;
+        const items=await api(`/api/v1/leads?limit=200&${base}${ft?"&property_type="+ft:""}${fa?"&include_agents=true":""}`);
+        document.getElementById("items").innerHTML=listHtml(items,"Nav ierakstu.")};
+      document.getElementById("ft").onchange=load;document.getElementById("fa").onchange=load;await load();
+    }
+  }catch(e){m.innerHTML=`<div class="notice">${esc(e.message)}</div>`}
+}
+document.getElementById("main").onclick=e=>{const r=e.target.closest(".row");if(r)openCard(r.dataset.id)};
+async function openCard(id){
+  const d=document.getElementById("drawer");d.classList.add("open");d.innerHTML='<p class="muted">Ielādē…</p>';
+  const c=await api("/api/v1/leads/"+id);const v=c.valuation;
+  d.innerHTML=`<button class="btn close" id="cl">Aizvērt</button><h2>${esc(c.address||c.city)}</h2>
+  ${c.is_demo?'<div class="notice">DEMO ieraksts — nav reāls sludinājums.</div>':""}
+  ${c.photo_url?`<img src="${esc(c.photo_url)}" alt="" style="width:100%;border-radius:8px;margin-bottom:8px" referrerpolicy="no-referrer">`:""}
+  <div class="panel"><div style="display:flex;gap:12px;align-items:center"><div class="score ${c.priority}">${c.score}</div><div><b>${c.priority}</b><div class="small muted">Datu pilnīgums ${Math.round((c.data_completeness||0)*100)} %</div></div></div>
+  <p><b>Ieteicamā darbība:</b> ${esc(c.next_action)}</p>
+  ${(c.score_reasons||[]).map(r=>`<div class="reason"><span>${esc(r.reason)}</span><span class="${r.points>0?"pos":"neg"}">${r.points>0?"+":""}${r.points}</span></div>`).join("")}</div>
+  <div class="panel"><h2>Īpašums</h2><dl>
+  <dt>Tips</dt><dd>${TYPE[c.property_type]}</dd><dt>Platība</dt><dd>${c.area??"—"} m²${c.land_area?" · zeme "+c.land_area+" m²":""}</dd>
+  <dt>Istabas / stāvs</dt><dd>${c.rooms??"—"} / ${c.floor??"—"}</dd><dt>Cena</dt><dd>${eur(c.price)}${c.price_per_m2?" ("+eur(c.price_per_m2)+"/m²)":""}</dd>
+  <dt>Tirgū</dt><dd>${c.days_on_market} dienas (kopš ${esc(c.first_seen)})</dd><dt>Pārdevējs</dt><dd>${esc(SELLER[c.seller_type])} ${c.seller_confidence?"("+Math.round(c.seller_confidence*100)+" %)":""}<div class="small muted">${(c.seller_evidence||[]).map(esc).join("; ")}</div></dd>
+  <dt>Avots</dt><dd>${esc(c.source)} ${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">atvērt</a>`:""}</dd>
+  <dt>Pot. komisija</dt><dd>${eur(c.commission_eur)} <span class="small muted">(${(c.commission_rate*100).toFixed(1)} %, pieņēmums)</span></dd></dl>
+  ${c.description?`<p class="small">${esc(c.description)}</p>`:""}</div>
+  <div class="panel"><h2>PACIK tirgus vērtējums</h2>${v&&v.status==="ok"?`<dl><dt>Vērtība</dt><dd><b>${eur(v.estimated_value)}</b> (${eur(v.estimated_min)} – ${eur(v.estimated_max)})</dd><dt>€/m²</dt><dd>${eur(v.price_per_m2)}</dd><dt>Sludinājums pret vērtējumu</dt><dd>${pct(c.price_vs_value)}</dd><dt>Ticamība</dt><dd>${esc(v.confidence)} · ${v.comparable_count} darījumi</dd></dl>
+  ${v.comparables&&v.comparables.length?`<table><tr><th>Darījums</th><th>Datums</th><th>Cena</th><th>m²</th></tr>${v.comparables.map(x=>`<tr><td>${esc(x.address)}</td><td>${esc(x.date)}</td><td>${eur(x.price)}</td><td>${esc(x.area)}</td></tr>`).join("")}</table>`:""}
+  <p class="small muted">Automātisks informatīvs aprēķins, nav sertificēts vērtējums.</p>`:`<p class="muted">${esc(v?v.message||v.status:"Vērtējums vēl nav aprēķināts.")}</p>`}</div>
+  <div class="panel"><h2>Cenu vēsture</h2><table>${c.price_history.map(h=>`<tr><td>${esc(h.observed_at)}</td><td>${eur(h.price)}</td></tr>`).join("")}</table>
+  ${c.other_listings.length?`<p class="small"><b>Dublikāti citos avotos:</b> ${c.other_listings.map(o=>esc(o.source+" "+o.source_id+" "+eur(o.price))).join("; ")}</p>`:""}</div>
+  <div class="panel"><h2>Kontakts</h2>${c.contact?`<dl><dt>Vārds</dt><dd>${esc(c.contact.name||"—")}</dd><dt>Tālrunis</dt><dd>${c.contact.phone?`<a href="tel:${esc(c.contact.phone)}">${esc(c.contact.phone)}</a>`:"—"}</dd><dt>E-pasts</dt><dd>${esc(c.contact.email||"—")}</dd></dl>`:'<p class="muted small">Kontaktinformācijas apstrāde šim avotam nav atļauta.</p>'}
+  <h2 style="margin-top:12px">Sarunas rezultāts</h2><div class="filters">${Object.entries(OUTCOMES).map(([k,l])=>`<button class="btn ${c.contact_outcome===k?"primary":""}" data-o="${k}">${l}</button>`).join("")}</div>
+  <textarea id="notes" rows="3" style="width:100%" placeholder="Piezīmes">${esc(c.notes||"")}</textarea></div>`;
+  document.getElementById("cl").onclick=()=>d.classList.remove("open");
+  d.querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/leads/${id}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcome:b.dataset.o,notes:document.getElementById("notes").value||null})});openCard(id);render()});
+}
+fetch("/health").then(r=>r.json()).then(h=>document.getElementById("ver").textContent="v"+h.version).catch(()=>{});
+nav();render();
+</script>
+</body>
+</html>

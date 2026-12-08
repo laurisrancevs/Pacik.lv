@@ -1,0 +1,153 @@
+"""FastAPI app: JSON API under /api/v1 and the dashboard at /.
+
+Access: the service is meant to run on Cloud Run *without* public access (IAM).
+In addition every /api call needs `Authorization: Bearer <AGENT_API_TOKEN>` when
+that variable is set; the dashboard asks for the token once per browser session.
+With AGENT_REQUIRE_AUTH=1 (set in the Cloud Run deployment) the API refuses to
+run without a token, so a misconfigured deployment fails closed.
+"""
+import hmac
+import logging
+import os
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import __version__
+from .models import CONTACT_OUTCOMES
+from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
+from .service import AgentService
+from .storage_sync import open_store, persist
+from .valuation import PacikValuationClient
+
+logging.basicConfig(level=logging.INFO)
+STATIC = Path(__file__).parent / "static"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+app = FastAPI(title="PACIK AI Agent", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+_state: dict = {}
+
+
+def service() -> AgentService:
+    if "service" not in _state:
+        store = open_store()
+        valuer = None if os.environ.get("AGENT_DISABLE_VALUATION") == "1" else PacikValuationClient()
+        _state["service"] = AgentService(store, valuer)
+    return _state["service"]
+
+
+def require_token(authorization: str | None = Header(default=None)) -> str:
+    expected = os.environ.get("AGENT_API_TOKEN", "")
+    if not expected:
+        if os.environ.get("AGENT_REQUIRE_AUTH") == "1":
+            raise HTTPException(503, "Servisam nav konfigurēta piekļuves atslēga.")
+        return "local"
+    given = (authorization or "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(401, "Nepareiza piekļuves atslēga.")
+    return "agent"
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.update({
+        "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
+    })
+    return response
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "version": __version__}
+
+
+@app.get("/", include_in_schema=False)
+def dashboard_page():
+    return FileResponse(STATIC / "dashboard.html", media_type="text/html")
+
+
+@app.get("/api/v1/dashboard")
+def dashboard(actor: str = Depends(require_token)):
+    return service().dashboard()
+
+
+@app.get("/api/v1/leads")
+def leads(
+    actor: str = Depends(require_token),
+    min_score: int = Query(0, ge=0, le=100),
+    limit: int = Query(50, ge=1, le=500),
+    property_type: str | None = Query(None, pattern="^(apartment|house|land)$"),
+    include_agents: bool = False,
+    price_drops: bool = False,
+    source: str | None = Query(None, max_length=40),
+    since: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    status: str = Query("active", pattern="^(active|removed|)$"),
+):
+    return service().leads(min_score=min_score, limit=limit, property_type=property_type,
+                           include_agents=include_agents, only_price_drops=price_drops, source=source,
+                           since=since, status=status)
+
+
+@app.get("/api/v1/leads/{listing_id}")
+def lead(listing_id: int, actor: str = Depends(require_token)):
+    card = service().card(listing_id)
+    if card is None:
+        raise HTTPException(404, "Nav atrasts")
+    return card
+
+
+class OutcomeIn(BaseModel):
+    outcome: str = Field(pattern="^(" + "|".join(CONTACT_OUTCOMES) + ")$")
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+@app.post("/api/v1/leads/{listing_id}/outcome")
+def outcome(listing_id: int, body: OutcomeIn, actor: str = Depends(require_token)):
+    try:
+        card = service().record_outcome(listing_id, body.outcome, body.notes, actor)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    persist(service().store)
+    return card
+
+
+@app.get("/api/v1/sources")
+def sources(actor: str = Depends(require_token)):
+    return [vars(info) for info in all_sources_info()]
+
+
+@app.post("/api/v1/import/csv")
+async def import_csv(file: UploadFile = File(...), value: bool = True, actor: str = Depends(require_token)):
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Fails ir par lielu (maks. 10 MB).")
+    try:
+        text = raw.decode("utf-8-sig")
+        stats = service().run_import(CsvExportSource(text), value=value)
+    except (UnicodeDecodeError, ValueError) as err:
+        raise HTTPException(422, f"CSV nav derīgs: {err}")
+    service().store.audit(service().tenant, actor, "import_csv", None, {"file": file.filename})
+    persist(service().store)
+    return stats
+
+
+@app.post("/api/v1/import/pacik-submissions")
+def import_submissions(value: bool = True, actor: str = Depends(require_token)):
+    try:
+        stats = service().run_import(PacikSubmissionsSource(), value=value)
+    except Exception as err:
+        logging.getLogger("pacik_agent").exception("submissions import failed")
+        raise HTTPException(502, f"PACIK.LV pieteikumus neizdevās nolasīt: {type(err).__name__}")
+    persist(service().store)
+    return stats
+
+
+@app.post("/api/v1/rescore")
+def rescore(value: bool = False, actor: str = Depends(require_token)):
+    count = service().rescore(value=value)
+    persist(service().store)
+    return {"rescored": count}

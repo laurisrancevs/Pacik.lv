@@ -23,3 +23,17 @@ jobs:
       - name: Run tests
         working-directory: address-api
         run: python -m pytest -q tests
+
+  ai-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r ai-agent/requirements.txt pytest httpx
+      - name: Run tests
+        working-directory: ai-agent
+        run: python -m pytest -q tests
