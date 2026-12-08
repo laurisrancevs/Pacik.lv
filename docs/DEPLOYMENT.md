@@ -9,6 +9,10 @@
    - `cloudrun-pacik-address-api-…` builds `address-api/` and runs `gcloud run services update --image`;
    - `cloudrun-pacik-lv-…` builds the root nginx image.
    Env vars, secrets and resources set on the services persist across deploys.
+   Since 2026-12-08 `pacik-address-api` runs gen2 with `gs://pacik-lv-address-data` mounted read-only at
+   `/mnt/pacik-data` (volume `pacikdata`). The result page's register facts read
+   `/mnt/pacik-data/cadastre/agent_cadastre.db` (built by `ai-agent/tools/build_cadastre_db.py`). Without the
+   mount the block is simply hidden; valuations are unaffected.
 4. A new API revision takes 3–5 minutes to become ready, because it downloads about 9 GB at start.
 5. Verify:
    - `GET /health`;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- Result page: "Par īpašumu reģistrā" block with VZD cadastre facts (building year, floors, walls, flats; flat if identified by area; land area and use; cadastral value marked as not a market value; heritage/flood and other restrictions in short Latvian; differences from the entered area). The calibrated range ends are labelled Konservatīvā / Optimistiskā. Same cadastre profile as the PACIK AI Agent (`property_profile.py`).
 - Address autocomplete with numbers: a flat number ("95-23", "dz. 5") is dropped because the register lists buildings; when nothing matches, trailing words are dropped so the nearest addresses still show; the exact house comes before longer numbers and blocks (12 before 120, 55 before 55 k-2). The page ignores late answers to older keystrokes, waits 150 ms while typing and says when no address is found.
 - Address autocomplete: matches word starts instead of any substring ("Miera" no longer lists farmsteads in "Valmieras nov."), ignores diacritics ("brivibas" finds "Brīvības"), ranks street addresses and Rīga first with house numbers in natural order. New `address_search.py`, a sorted index built at startup (~3 s, ~100 MB); typical query 1–10 ms.
 - The suggestion list no longer hides behind the data-facts band below the search box.
