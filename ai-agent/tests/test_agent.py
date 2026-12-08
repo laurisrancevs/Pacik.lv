@@ -241,6 +241,11 @@ class _Coll:
     def stream(self):
         return iter(self.docs)
 
+    def document(self, doc_id):
+        found = next((d for d in self.docs if d.id == doc_id), None)
+        return type("Ref", (), {"get": lambda _self: type("Snap", (), {
+            "exists": found is not None, "to_dict": lambda _s: found.to_dict() if found else None})()})()
+
 
 class FakeFirestore:
     def __init__(self, cols):
@@ -589,3 +594,159 @@ def test_latvian_plural():
     assert daily_plan.plural(21, "klients", "klienti") == "21 klients"
     assert daily_plan.plural(11, "klients", "klienti") == "11 klienti"
     assert daily_plan.plural(3, "klients", "klienti") == "3 klienti"
+
+
+# ------------------------------------------------------------ Pipedrive (faked, no network)
+
+from pacik_agent import crm  # noqa: E402
+
+
+class FakePipedrive(crm.Pipedrive):
+    """Records every call; returns scripted data. Never touches the network."""
+
+    def __init__(self, persons=None, leads=None):
+        super().__init__("fake-token")
+        self.persons, self.leads, self.calls = persons or [], leads or [], []
+
+    def call(self, method, path, body=None, params=None):
+        self.calls.append((method, path, body, params))
+        if path == "/api/v2/persons/search":
+            return {"items": [{"item": p} for p in self.persons if p["phone"] == params["term"]]}
+        if path == "/api/v2/leads/search":
+            return {"items": [{"item": l} for l in self.leads]}
+        if path == "/v1/leadLabels":
+            return [{"id": "lbl-hot", "name": "HOT"}, {"id": "lbl-cold", "name": "COLD"}]
+        if path == "/v1/activityTypes":
+            return [{"name": "Aukstais zvans", "key_string": "aukstais_zvans"}, {"name": "Follow-up", "key_string": "followup"}]
+        if method == "POST" and path == "/api/v2/persons":
+            return {"id": 501}
+        if method == "POST" and path == "/v1/leads":
+            return {"id": "lead-uuid-1"}
+        return {"id": 1}
+
+    def writes(self):
+        return [c for c in self.calls if c[0] != "GET"]
+
+
+def _crm_card(svc, **kw):
+    kw.setdefault("source", "ss_com")
+    return _score(svc, **kw)
+
+
+def test_crm_lookup_finds_existing_lead_by_address(svc):
+    card = _crm_card(svc)
+    pd = FakePipedrive(leads=[{"id": "L1", "title": "[WARM] Dzīvoklis, Brīvības iela 1 (ss.com)"}])
+    check = crm.lookup(svc.store, card, pd)
+    assert check["in_crm"] and check["via"] == "lead_by_address" and check["lead_id"] == "L1"
+    with pytest.raises(ValueError):
+        crm.create_draft(svc.store, "default", card, check, "test")
+
+
+def test_crm_lookup_website_sync_and_existing_person(svc):
+    sub = _crm_card(svc, source="pacik_submissions", source_id="sub1", contact_allowed=True,
+                    contact_phone="20000001", price=None)
+    db = FakeFirestore({"crmSync": [_Doc("sub1", {"lead_id": "W1", "person_id": 7})]})
+    assert crm.lookup(svc.store, sub, FakePipedrive(), firestore_db=db)["via"] == "website_sync"
+    other = _crm_card(svc, source_id="o2", area=77, address="Tērbatas iela 5, Rīga",
+                      contact_allowed=True, contact_phone="20000002")
+    pd = FakePipedrive(persons=[{"id": 42, "name": "Jānis", "phone": "+37120000002"}])
+    check = crm.lookup(svc.store, other, pd)
+    assert check == {"in_crm": False, "via": None, "person_id": 42, "person_name": "Jānis"}
+    assert not pd.writes()
+
+
+def test_crm_draft_needs_phone_and_no_duplicate_drafts(svc):
+    card = _crm_card(svc)
+    check = crm.lookup(svc.store, card, FakePipedrive())
+    with pytest.raises(ValueError, match="tālruņa"):
+        crm.create_draft(svc.store, "default", card, check, "test")
+    card = svc.set_contact(card["id"], "Anna", "20 000 003", "test")
+    assert card["contact"]["phone"] == "+37120000003"
+    draft = crm.create_draft(svc.store, "default", card, check, "test", due=date(2026, 12, 9))
+    assert draft["payload"]["title"].endswith("Brīvības iela 1 (ss.com)")
+    assert draft["payload"]["activity"] == {"type_name": "Aukstais zvans", "due": "2026-12-09",
+                                            "subject": f"Aukstais zvans īpašniekam ({card['priority']})"}
+    assert "+37120000003" not in draft["payload"]["note_html"]  # phone goes to the person, not the note
+    with pytest.raises(ValueError, match="melnraksts"):
+        crm.create_draft(svc.store, "default", card, check, "test")
+
+
+def test_crm_test_mode_writes_nothing(svc, monkeypatch):
+    monkeypatch.delenv("AGENT_CRM_MODE", raising=False)
+    card = svc.set_contact(_crm_card(svc)["id"], None, "20000004", "test")
+    pd = FakePipedrive()
+    draft = crm.create_draft(svc.store, "default", card, crm.lookup(svc.store, card, pd), "test")
+    result = crm.execute(svc.store, "default", draft["id"], pd, "test")
+    assert result["status"] == "simulated" and result["would_send"]["person"]["phone"] == "+37120000004"
+    assert not pd.writes()
+    assert crm.lookup(svc.store, card, pd)["in_crm"]  # simulated link blocks a second draft in test mode
+    with pytest.raises(ValueError):
+        crm.execute(svc.store, "default", draft["id"], pd, "test")
+
+
+def test_crm_live_mode_creates_person_lead_note_activity_once(svc, monkeypatch):
+    monkeypatch.setenv("AGENT_CRM_MODE", "live")
+    card = svc.set_contact(_crm_card(svc, description="bez starpniekiem")["id"], "Pēteris", "20000005", "test")
+    pd = FakePipedrive()
+    check = crm.lookup(svc.store, card, pd)
+    draft = crm.create_draft(svc.store, "default", card, check, "test")
+    result = crm.execute(svc.store, "default", draft["id"], pd, "test")
+    assert result["status"] == "sent" and result["lead_id"] == "lead-uuid-1" and result["person_id"] == 501
+    paths = [c[1] for c in pd.writes()]
+    assert paths == ["/api/v2/persons", "/v1/leads", "/v1/notes", "/api/v2/activities"]
+    lead_body = pd.writes()[1][2]
+    assert lead_body["person_id"] == 501 and lead_body["value"]["currency"] == "EUR"
+    assert pd.writes()[3][2]["type"] == "aukstais_zvans"
+    again = crm.lookup(svc.store, card, pd)
+    assert again["in_crm"] and again["via"] == "agent" and not again["simulated"]
+
+
+def test_crm_live_reuses_person_found_at_send_time(svc, monkeypatch):
+    monkeypatch.setenv("AGENT_CRM_MODE", "live")
+    card = svc.set_contact(_crm_card(svc)["id"], None, "20000006", "test")
+    draft = crm.create_draft(svc.store, "default", card, crm.lookup(svc.store, card, FakePipedrive()), "test")
+    pd = FakePipedrive(persons=[{"id": 77, "name": "X", "phone": "+37120000006"}])  # appeared meanwhile
+    assert crm.execute(svc.store, "default", draft["id"], pd, "test")["person_id"] == 77
+    assert "/api/v2/persons" not in [c[1] for c in pd.writes()]
+
+
+def test_crm_reject_and_retention_cleanup(svc):
+    card = svc.set_contact(_crm_card(svc, observed_at=date(2026, 1, 1))["id"], None, "20000007", "test")
+    draft = crm.create_draft(svc.store, "default", card, crm.lookup(svc.store, card, FakePipedrive()), "test")
+    assert crm.reject(svc.store, "default", draft["id"], "test")["status"] == "rejected"
+    with pytest.raises(KeyError):
+        crm.reject(svc.store, "default", draft["id"], "test")
+    retention.run(svc.store, _RetDB(set()), now=NOW)
+    assert svc.store.one("SELECT COUNT(*) n FROM crm_actions")["n"] == 0
+
+
+def test_crm_stale_leads():
+    cards = [{"first_seen": "2026-12-01", "contact_outcome": None}, {"first_seen": "2026-12-07"},
+             {"first_seen": "2026-12-01", "contact_outcome": "callback"}]
+    assert crm.stale_leads(cards, days=3, today=TODAY) == [cards[0]]
+
+
+def test_crm_api_flow(client, monkeypatch):
+    from pacik_agent import api
+    monkeypatch.delenv("AGENT_CRM_MODE", raising=False)
+    monkeypatch.setattr(api, "_crm_client", lambda: FakePipedrive())
+    monkeypatch.setattr(crm, "api_token", lambda: "fake")
+    h = {"X-Agent-Token": "secret-test-token"}
+    svc = api._state["service"]
+    lid = _crm_card(svc)["id"]
+    assert client.get("/api/v1/crm/status", headers=h).json()["mode"] == "test"
+    assert client.post(f"/api/v1/leads/{lid}/crm/draft", headers=h, json={}).status_code == 409  # no phone
+    assert client.post(f"/api/v1/leads/{lid}/contact", headers=h, json={"phone": "abc"}).status_code in (400, 422)
+    assert client.post(f"/api/v1/leads/{lid}/contact", headers=h, json={"phone": "20000008"}).status_code == 200
+    draft = client.post(f"/api/v1/leads/{lid}/crm/draft", headers=h, json={"due": "2026-12-10"}).json()
+    assert [a["id"] for a in client.get("/api/v1/crm/actions?status=draft", headers=h).json()] == [draft["id"]]
+    done = client.post(f"/api/v1/crm/actions/{draft['id']}/approve", headers=h).json()
+    assert done["status"] == "simulated"
+    assert client.get(f"/api/v1/leads/{lid}/crm", headers=h).json()["in_crm"] is True
+
+
+def test_daily_plan_shows_crm_drafts(svc):
+    card = svc.set_contact(_crm_card(svc, description="bez starpniekiem")["id"], "Slepens", "20000009", "test")
+    crm.create_draft(svc.store, "default", card, crm.lookup(svc.store, card, FakePipedrive()), "test")
+    text = "\n".join(daily_plan.render(daily_plan.build(svc)))
+    assert "CRM melnraksti" in text and "20000009" not in text and "Slepens" not in text

@@ -150,6 +150,26 @@ Set it up once (the owner):
 
 The service reads the token at most every 5 minutes. "Nosūtīt plānu tagad" sends a test plan.
 
+### Pipedrive (`pacik_agent/crm.py`)
+
+The agent never writes to Pipedrive by itself. Every CRM record is a **draft** that the agent (the person) approves in the dashboard tab "CRM".
+
+- **Duplicate check** (reads only), in order:
+  1. this agent's own links (`crm_links`);
+  2. the website's sync record `crmSync/{submission id}` in Firestore;
+  3. a person with the same phone;
+  4. a lead whose title contains the street and number.
+
+  A draft is refused when a lead already exists. When a person exists, the new lead is attached to that person.
+- **Contact for ss.com listings:** the RSS feed has no phone. The agent types the phone he saw on the listing page or got in a call into the card ("Saglabāt kontaktu"); this is audited.
+- **Draft:** title `[HOT|WARM|COLD] Dzīvoklis, <street> (<source>)`, value = PACIK valuation (or the asking price), label of the same name, a note with the facts and score reasons, and an activity: "Aukstais zvans" (ss.com), "Follow-up" (PACIK.LV), or "Atkārtots zvans" (after a "call later" outcome) on the chosen date.
+- **Modes:** `AGENT_CRM_MODE=test` (default, current) reads the real Pipedrive but writes nothing. Approving stores exactly what would have been sent. `AGENT_CRM_MODE=live` sends it. Right before writing, the phone is checked again, and the link is saved as soon as the lead exists, so a retry can never create a second lead.
+- **Token:** Secret Manager `pipedrive-api-token` (shared with the website). The agent's service account has secretAccessor on it.
+- **Morning plan:** lists drafts waiting for approval and HOT/WARM leads with no call outcome for 3+ days.
+- Endpoints: `GET /api/v1/crm/status`, `GET /api/v1/leads/{id}/crm`, `POST /api/v1/leads/{id}/contact`, `POST /api/v1/leads/{id}/crm/draft`, `GET /api/v1/crm/actions`, `POST /api/v1/crm/actions/{id}/approve|reject`.
+
+To switch to live mode (only after the owner says so), add `,AGENT_CRM_MODE=live` to `--set-env-vars` in the deploy command.
+
 ### Open the dashboard
 
 ```powershell
@@ -177,6 +197,6 @@ A push does not deploy the agent. Deploy it manually with the command above.
 ## Next (phase 2)
 
 - Gemini (Vertex AI) for text classification next to the rules, call scripts and message drafts.
-- Pipedrive read and duplicate check, and creating leads after the agent approves.
-- Telegram daily plan at 07:00 Riga time, via Cloud Scheduler.
+- Pipedrive live mode after the owner approves the test-mode results.
+- KPI reports (daily and weekly).
 - Recalibrate the weights from call outcomes.

@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import daily_plan, retention, telegram
+from . import crm, daily_plan, retention, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -319,4 +319,103 @@ def scheduled_daily_plan(request: Request):
     verify_scheduler(request)
     result = _send_plan()
     logging.getLogger("pacik_agent").info("daily plan: %s", result)
+    return result
+
+
+# ------------------------------------------------------------ Pipedrive (approval-based)
+
+def _crm_client():
+    token = crm.api_token()
+    return crm.Pipedrive(token) if token else None
+
+
+def _card_or_404(listing_id: int) -> dict:
+    card = service().card(listing_id)
+    if card is None:
+        raise HTTPException(404, "Nav atrasts")
+    return card
+
+
+@app.get("/api/v1/crm/status")
+def crm_status(actor: str = Depends(require_token)):
+    return {"mode": crm.mode(), "token_configured": bool(crm.api_token()),
+            "drafts": len(crm.actions(service().store, service().tenant, "draft"))}
+
+
+@app.get("/api/v1/leads/{listing_id}/crm")
+def crm_lookup(listing_id: int, actor: str = Depends(require_token)):
+    try:
+        return crm.lookup(service().store, _card_or_404(listing_id), _crm_client())
+    except crm.CrmError as err:
+        raise HTTPException(502, str(err))
+
+
+class ContactIn(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    phone: str = Field(min_length=6, max_length=30)
+
+
+@app.post("/api/v1/leads/{listing_id}/contact")
+def set_contact(listing_id: int, body: ContactIn, actor: str = Depends(require_token)):
+    try:
+        card = service().set_contact(listing_id, body.name, body.phone, actor)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    except ValueError as err:
+        raise HTTPException(422, str(err))
+    persist(service().store)
+    return card
+
+
+class DraftIn(BaseModel):
+    due: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
+@app.post("/api/v1/leads/{listing_id}/crm/draft")
+def crm_draft(listing_id: int, body: DraftIn, actor: str = Depends(require_token)):
+    from datetime import date
+    svc = service()
+    card = _card_or_404(listing_id)
+    try:
+        check = crm.lookup(svc.store, card, _crm_client())
+        draft = crm.create_draft(svc.store, svc.tenant, card, check, actor,
+                                 date.fromisoformat(body.due) if body.due else None, body.note)
+    except crm.CrmError as err:
+        raise HTTPException(502, str(err))
+    except ValueError as err:
+        raise HTTPException(409, str(err))
+    persist(svc.store)
+    return draft
+
+
+@app.get("/api/v1/crm/actions")
+def crm_actions(status: str | None = Query(None, pattern="^(draft|simulated|sent|rejected)$"),
+                actor: str = Depends(require_token)):
+    return crm.actions(service().store, service().tenant, status)
+
+
+@app.post("/api/v1/crm/actions/{action_id}/approve")
+def crm_approve(action_id: int, actor: str = Depends(require_token)):
+    svc = service()
+    try:
+        result = crm.execute(svc.store, svc.tenant, action_id, _crm_client(), actor)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    except ValueError as err:
+        raise HTTPException(409, str(err))
+    except crm.CrmError as err:
+        persist(svc.store)
+        raise HTTPException(502, str(err))
+    persist(svc.store)
+    return result
+
+
+@app.post("/api/v1/crm/actions/{action_id}/reject")
+def crm_reject(action_id: int, actor: str = Depends(require_token)):
+    try:
+        result = crm.reject(service().store, service().tenant, action_id, actor)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    persist(service().store)
     return result

@@ -29,6 +29,8 @@ def _delete_listings(store: Store, ids: list[int]):
         for listing_id in ids:
             conn.execute("UPDATE listings SET relisted_from=NULL WHERE relisted_from=?", (listing_id,))
             conn.execute("DELETE FROM price_history WHERE listing_id=?", (listing_id,))
+            conn.execute("DELETE FROM crm_actions WHERE listing_id=?", (listing_id,))  # drafts hold contacts
+            conn.execute("DELETE FROM crm_links WHERE listing_id=?", (listing_id,))
             conn.execute("DELETE FROM listings WHERE id=?", (listing_id,))
         conn.execute("DELETE FROM properties WHERE id NOT IN (SELECT property_id FROM listings)")
 

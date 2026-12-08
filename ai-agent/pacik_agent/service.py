@@ -209,3 +209,17 @@ class AgentService:
         self.store.audit(self.tenant, actor, "contact_outcome", listing_id, {"outcome": outcome})
         self.rescore([listing_id], value=False)
         return self.card(listing_id)
+
+    def set_contact(self, listing_id: int, name: str | None, phone: str, actor: str) -> dict:
+        """The agent enters a contact he obtained himself (e.g. from the ss.com listing page)."""
+        from .normalize import normalize_phone
+        normalized = normalize_phone(phone)
+        if not normalized:
+            raise ValueError("Nederīgs tālruņa numurs.")
+        with self.store.tx() as conn:
+            n = conn.execute("UPDATE listings SET contact_name=?, contact_phone=?, contact_allowed=1 "
+                             "WHERE id=? AND tenant_id=?", (name or None, normalized, listing_id, self.tenant)).rowcount
+        if not n:
+            raise KeyError(listing_id)
+        self.store.audit(self.tenant, actor, "contact_entered", listing_id, {})
+        return self.card(listing_id)

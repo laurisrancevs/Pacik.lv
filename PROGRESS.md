@@ -122,9 +122,27 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - The live preview on real data was checked.
 - **Waiting for the owner:** create the bot in @BotFather, add the token to the secret, link the chat. Until then the 07:00 job logs "Telegram nav savienots" and sends nothing.
 
+## 2026-12-08 — Phase 2: Pipedrive (test mode)
+
+- `pacik_agent/crm.py`: duplicate check, drafts, approval, follow-up activity. Same conventions as the website sync. Details are in `ai-agent/README.md`.
+- Nothing reaches Pipedrive without the agent's "Apstiprināt" on that exact draft. `AGENT_CRM_MODE=test` (default, deployed) reads the real CRM and simulates writes.
+- Dashboard: a Pipedrive block in the property card (CRM status, contact entry for ss.com listings, "Sagatavot CRM ierakstu") and a new "CRM" tab with drafts, approve/reject and history.
+- Morning plan: drafts waiting for approval, and HOT/WARM leads with no call outcome for 3+ days.
+- Retention also deletes the CRM drafts and links of deleted leads.
+- Agent service account got secretAccessor on `pipedrive-api-token`. Deployed revision `pacik-ai-agent-00014-8n8`.
+- Verified live, read-only:
+  - `/api/v1/crm/status` → mode test, token configured;
+  - 3 PACIK.LV leads were recognised as already in Pipedrive through the website sync;
+  - 2 ss.com properties were checked against real Pipedrive person/lead search with no match.
+
+  Nothing was written to Pipedrive.
+- Local dashboard check on DEMO data: contact → draft → approve (test) → history.
+- Tests: 59 passed (Pipedrive faked; live mode tested against the fake: person, lead, note and activity, in that order, and only once).
+- **Waiting for the owner:** try a draft in test mode, then say whether to switch to live mode.
+
 ## Next tasks (phase 2)
 
 1. Scheduled PACIK.LV import.
-2. Pipedrive: duplicate check and lead creation after the agent approves (test pipeline first).
+2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
 5. Manual property entry form in the dashboard.

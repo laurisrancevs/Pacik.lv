@@ -71,9 +71,13 @@ def build(svc: AgentService, now: datetime | None = None) -> dict:
     callbacks = [c for c in svc.leads(limit=500) if c["contact_outcome"] == "callback"]
     pacik_new = [c for c in svc.leads(source="pacik_submissions", limit=500) if not c["contact_outcome"]]
     commission_total = sum(c["commission_eur"] or 0 for c in priority)
+    from . import crm
+    drafts = crm.actions(svc.store, svc.tenant, "draft")
+    stale = crm.stale_leads(priority, days=3, today=today)
 
     return {"date": today, "new": new, "priority": priority, "watch": watch, "drops": drops,
             "callbacks": callbacks, "pacik_new": pacik_new, "commission_total": commission_total,
+            "drafts": drafts, "stale": stale,
             "strategy": strategy(priority, drops, callbacks, pacik_new, new)}
 
 
@@ -115,6 +119,10 @@ def render(plan: dict) -> list[str]:
         blocks.append("📝 <b>Neapstrādātie PACIK.LV pieteikumi</b>\n" + "\n".join(
             f"<b>{c['score']}</b> {_esc(c['address'])} · "
             f"{labels.get(c['declared_intent'], 'atbilde nav')}" for c in plan["pacik_new"][:15]))
+    if plan.get("drafts"):
+        blocks.append(f"🗂 <b>CRM melnraksti gaida apstiprinājumu: {len(plan['drafts'])}</b> — panelī sadaļā “CRM”.")
+    if plan.get("stale"):
+        blocks.append("⏰ <b>Prioritārie bez sarunas 3+ dienas</b>\n" + "\n".join(_line(c) for c in plan["stale"][:10]))
     if plan["callbacks"]:
         blocks.append("📞 <b>Atkārtotie zvani</b>\n" + "\n".join(_line(c) for c in plan["callbacks"][:15]))
     if plan["priority"]:

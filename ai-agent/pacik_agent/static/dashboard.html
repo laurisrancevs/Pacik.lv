@@ -52,7 +52,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}main,.panel,.row>div{min-width:0
 <aside class="drawer" id="drawer"></aside>
 <script>
 "use strict";
-const TABS=[["dash","Pārskats"],["plan","Rīta plāns"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["sources","Datu avoti un imports"]];
+const TABS=[["dash","Pārskats"],["plan","Rīta plāns"],["crm","CRM"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["sources","Datu avoti un imports"]];
 const TYPE={apartment:"Dzīvoklis",house:"Māja",land:"Zeme"};
 const SELLER={owner:"Īpašnieks",agent:"Aģents",unknown:"Nezināms"};
 const OUTCOMES={no_answer:"Neatbildēja",callback:"Piezvanīt vēlāk",interested:"Ieinteresēts",not_interested:"Nav ieinteresēts",has_agent:"Jau ar aģentu",signed:"Līgums noslēgts"};
@@ -104,6 +104,19 @@ async function render(){
       on("tc",async()=>{const r=await api("/api/v1/telegram/link/confirm",{method:"POST"});if(r.linked)render();else msg(r.message)});
       on("ts",async()=>{const r=await api("/api/v1/telegram/send-plan",{method:"POST"});msg("Nosūtīts: "+r.sent+" ziņa(s).")});
       on("tu",async()=>{await api("/api/v1/telegram/unlink",{method:"POST"});render()});
+    }else if(tab==="crm"){
+      const [st,acts]=await Promise.all([api("/api/v1/crm/status"),api("/api/v1/crm/actions")]);
+      const pend=acts.filter(a=>a.status==="draft"),done=acts.filter(a=>a.status!=="draft");
+      const box=a=>`<div class="panel"><b>${esc(a.payload.title)}</b> <span class="tag">${esc({draft:"melnraksts",simulated:"apstiprināts testa režīmā",sent:"nosūtīts uz Pipedrive",rejected:"noraidīts"}[a.status]||a.status)}</span>
+        <div class="small muted">${esc(a.payload.person?(a.payload.person.name+" · "+a.payload.person.phone):(a.payload.person_id?"Esoša Pipedrive persona #"+a.payload.person_id:""))} · vērtība ${eur(a.payload.value)} · ${esc(a.payload.activity.subject)} — ${esc(a.payload.activity.due)}</div>
+        <div class="small" style="margin:6px 0">${a.payload.note_html}</div>
+        ${a.status==="draft"?`<div class="filters"><button class="btn primary" data-ap="${a.id}">Apstiprināt${st.mode==="test"?" (testa režīms — netiks sūtīts)":" un sūtīt uz Pipedrive"}</button><button class="btn" data-rj="${a.id}">Noraidīt</button></div>`:""}
+        ${a.result&&a.result.simulated?'<div class="small muted">Testa režīms: Pipedrive nekas netika ierakstīts.</div>':""}${a.result&&a.result.lead_id?'<div class="small pos">Izveidots Pipedrive (lead '+esc(a.result.lead_id)+')</div>':""}</div>`;
+      m.innerHTML=`<div class="notice">${st.mode==="test"?"<b>Testa režīms.</b> Dublikātu pārbaude lasa īsto Pipedrive, bet apstiprinot nekas netiek ierakstīts — redzams, kas tiktu nosūtīts.":"<b>Darba režīms.</b> Apstiprinot ieraksts tiek izveidots Pipedrive."}${st.token_configured?"":" Pipedrive atslēga nav pieejama."}</div>
+      <h2>Gaida apstiprinājumu (${pend.length})</h2>${pend.map(box).join("")||'<p class="muted">Nav melnrakstu. Tos veido īpašuma kartītē: “Sagatavot CRM ierakstu”.</p>'}
+      <h2>Vēsture</h2>${done.map(box).join("")||'<p class="muted">Vēl nav.</p>'}`;
+      m.querySelectorAll("[data-ap]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/v1/crm/actions/${b.dataset.ap}/approve`,{method:"POST"});render()}catch(e){alert(e.message);b.disabled=false}});
+      m.querySelectorAll("[data-rj]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/crm/actions/${b.dataset.rj}/reject`,{method:"POST"});render()});
     }else if(tab==="sources"){
       const s=await api("/api/v1/sources");
       m.innerHTML=`<div class="panel"><h2>Imports</h2>
@@ -150,9 +163,25 @@ async function openCard(id){
   ${c.other_listings.length?`<p class="small"><b>Dublikāti citos avotos:</b> ${c.other_listings.map(o=>esc(o.source+" "+o.source_id+" "+eur(o.price))).join("; ")}</p>`:""}</div>
   <div class="panel"><h2>Kontakts</h2>${c.contact?`<dl><dt>Vārds</dt><dd>${esc(c.contact.name||"—")}</dd><dt>Tālrunis</dt><dd>${c.contact.phone?`<a href="tel:${esc(c.contact.phone)}">${esc(c.contact.phone)}</a>`:"—"}</dd><dt>E-pasts</dt><dd>${esc(c.contact.email||"—")}</dd></dl>`:'<p class="muted small">Kontaktinformācijas apstrāde šim avotam nav atļauta.</p>'}
   <h2 style="margin-top:12px">Sarunas rezultāts</h2><div class="filters">${Object.entries(OUTCOMES).map(([k,l])=>`<button class="btn ${c.contact_outcome===k?"primary":""}" data-o="${k}">${l}</button>`).join("")}</div>
-  <textarea id="notes" rows="3" style="width:100%" placeholder="Piezīmes">${esc(c.notes||"")}</textarea></div>`;
+  <textarea id="notes" rows="3" style="width:100%" placeholder="Piezīmes">${esc(c.notes||"")}</textarea></div>
+  <div class="panel"><h2>Pipedrive</h2><div id="crmbox" class="small muted">Pārbauda, vai klients jau ir CRM…</div></div>`;
   document.getElementById("cl").onclick=()=>d.classList.remove("open");
+  crmPanel(c);
   d.querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/leads/${id}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcome:b.dataset.o,notes:document.getElementById("notes").value||null})});openCard(id);render()});
+}
+async function crmPanel(c){
+  const box=document.getElementById("crmbox");
+  let chk;try{chk=await api(`/api/v1/leads/${c.id}/crm`)}catch(e){box.textContent=e.message;return}
+  if(chk.in_crm){box.innerHTML=`<span class="pos">Jau ir CRM</span> (${esc({agent:chk.simulated?"testa režīmā apstiprināts":"izveidots no aģenta",website_sync:"no PACIK.LV mājaslapas",lead_by_address:"atrasts pēc adreses: "+(chk.lead_title||"")}[chk.via]||chk.via)}). Jaunu ierakstu neveido.`;return}
+  const person=chk.person_id?`<p>Pipedrive jau ir persona ar šo tālruni: <b>${esc(chk.person_name||"#"+chk.person_id)}</b> — lead tiks piesaistīts tai.</p>`:"";
+  const needPhone=!c.contact&&!chk.person_id;
+  box.innerHTML=`${chk.message?`<p>${esc(chk.message)}</p>`:""}${person}
+   ${needPhone?`<p>Ievadi īpašnieka kontaktu, ko redzēji sludinājumā vai saņēmi sarunā:</p><div class="filters"><input id="cn" placeholder="Vārds" maxlength="120"><input id="cp" placeholder="Tālrunis" maxlength="30"><button class="btn" id="cs">Saglabāt kontaktu</button></div>`:""}
+   <div class="filters"><label class="small">Zvana datums <input type="date" id="cdue" value="${new Date().toISOString().slice(0,10)}"></label>
+   <input id="cnote" placeholder="Piezīme (nav obligāta)" maxlength="1000" style="flex:1"><button class="btn primary" id="cd" ${needPhone?"disabled":""}>Sagatavot CRM ierakstu</button></div><p id="cmsg" class="small"></p>`;
+  const msg=t=>document.getElementById("cmsg").textContent=t;
+  const cs=document.getElementById("cs");if(cs)cs.onclick=async()=>{try{await api(`/api/v1/leads/${c.id}/contact`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("cn").value||null,phone:document.getElementById("cp").value})});openCard(c.id)}catch(e){msg(e.message)}};
+  document.getElementById("cd").onclick=async()=>{try{await api(`/api/v1/leads/${c.id}/crm/draft`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({due:document.getElementById("cdue").value||null,note:document.getElementById("cnote").value||null})});msg("Melnraksts izveidots — apstiprini sadaļā “CRM”.")}catch(e){msg(e.message)}};
 }
 fetch("/health").then(r=>r.json()).then(h=>document.getElementById("ver").textContent="v"+h.version).catch(()=>{});
 nav();render();

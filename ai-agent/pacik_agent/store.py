@@ -71,6 +71,23 @@ CREATE TABLE IF NOT EXISTS import_runs (
     error TEXT
 );
 
+CREATE TABLE IF NOT EXISTS crm_actions (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    listing_id INTEGER NOT NULL,
+    status TEXT NOT NULL,              -- draft | simulated | sent | rejected
+    payload_json TEXT NOT NULL,
+    result_json TEXT,
+    created_at TEXT NOT NULL, created_by TEXT,
+    decided_at TEXT, decided_by TEXT
+);
+CREATE TABLE IF NOT EXISTS crm_links (
+    listing_id INTEGER PRIMARY KEY,
+    lead_id TEXT, person_id INTEGER,
+    simulated INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     tenant_id TEXT NOT NULL,
     key TEXT NOT NULL,
