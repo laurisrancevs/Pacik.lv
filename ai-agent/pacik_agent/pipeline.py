@@ -208,8 +208,9 @@ def reclassify_seller(store: Store, tenant_id: str, listing_id: int):
         result = {"seller_type": "owner", "confidence": 0.9,
                   "evidence": ["Īpašnieks pats aizpildīja PACIK.LV vērtējumu"]}
     else:
-        result = classify.classify_seller(f"{row['title'] or ''} {row['description'] or ''}",
-                                          row["seller_type_declared"], phone_count)
+        page = store.one("SELECT description FROM listing_pages WHERE listing_id=? AND page_status='ok'", (listing_id,))
+        text = page["description"] if page and page["description"] else row["description"] or ""
+        result = classify.classify_seller(f"{row['title'] or ''} {text}", row["seller_type_declared"], phone_count)
     with store.tx() as conn:
         conn.execute("UPDATE listings SET seller_type=?, seller_confidence=?, seller_evidence=? WHERE id=?",
                      (result["seller_type"], result["confidence"],

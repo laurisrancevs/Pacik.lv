@@ -88,6 +88,59 @@ CREATE TABLE IF NOT EXISTS crm_links (
     created_at TEXT NOT NULL
 );
 
+-- Full ss.com listing page as last read by the owner's PC (text, parameters, photo links).
+-- Photos themselves are never stored: they are analysed in memory and dropped.
+CREATE TABLE IF NOT EXISTS listing_pages (
+    listing_id INTEGER PRIMARY KEY,
+    first_fetched_at TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    checks INTEGER NOT NULL DEFAULT 1,
+    page_status TEXT NOT NULL,              -- ok | removed (confirmed by the source page)
+    description TEXT, options_json TEXT, page_price REAL, page_date TEXT, views INTEGER,
+    photo_urls_json TEXT, photo_count INTEGER NOT NULL DEFAULT 0,
+    desc_hash TEXT, photos_hash TEXT,
+    text_json TEXT,                          -- rule-based text analysis
+    do_not_contact INTEGER NOT NULL DEFAULT 0, do_not_contact_reason TEXT
+);
+
+-- Confirmed changes seen on the source page (not assumptions about a sale).
+CREATE TABLE IF NOT EXISTS listing_events (
+    id INTEGER PRIMARY KEY,
+    listing_id INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,                      -- description_changed | photos_changed | removed_confirmed
+    details_json TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_events_listing ON listing_events(listing_id);
+
+-- Gemini results, cached by a hash of exactly what was sent (photos + text + facts + prompt).
+CREATE TABLE IF NOT EXISTS ai_analyses (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    listing_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,                      -- listing (photos+text) | strategy
+    input_hash TEXT NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL,                    -- ok | error
+    result_json TEXT,
+    tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ai_listing ON ai_analyses(listing_id, kind);
+CREATE INDEX IF NOT EXISTS ix_ai_created ON ai_analyses(tenant_id, created_at);
+
+-- Every call outcome with a snapshot of the features at that moment (for learning).
+CREATE TABLE IF NOT EXISTS outcome_log (
+    id INTEGER PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    listing_id INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    features_json TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_outcome_listing ON outcome_log(listing_id);
+
 CREATE TABLE IF NOT EXISTS alerts_sent (
     tenant_id TEXT NOT NULL,
     key TEXT NOT NULL,

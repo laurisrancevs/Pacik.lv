@@ -49,10 +49,13 @@ INTENT_LABELS = {
 INTENT_BY_LABEL = {label: key for key, label in INTENT_LABELS.items()}
 
 CONTACT_OUTCOMES = {
+    "called": "Zvanīju (rezultāts vēl nav atzīmēts)",
     "no_answer": "Neatbildēja",
     "callback": "Lūdza piezvanīt vēlāk",
     "interested": "Ieinteresēts sadarbībā",
+    "meeting": "Vienojāmies par tikšanos",
     "not_interested": "Nav ieinteresēts",
     "has_agent": "Jau sadarbojas ar aģentu",
     "signed": "Līgums noslēgts",
+    "ignored": "Ignorēts (nezvanīt)",
 }

@@ -9,6 +9,7 @@ The bot only sends; it never contacts property owners.
 """
 import base64
 import json
+import re
 import logging
 import os
 import secrets
@@ -85,9 +86,15 @@ class Telegram:
     def username(self) -> str:
         return self.call("getMe")["username"]
 
-    def send(self, chat_id: int, text: str):
-        return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
-                         disable_web_page_preview=True)
+    def send(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None):
+        payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}
+        if buttons:
+            payload["reply_markup"] = keyboard(buttons)
+        return self.call("sendMessage", **payload)
+
+
+def keyboard(rows: list[list[tuple[str, str]]]) -> dict:
+    return {"inline_keyboard": [[{"text": text, "callback_data": data} for text, data in row] for row in rows]}
 
 
 # ------------------------------------------------------------ settings
@@ -116,6 +123,8 @@ def start_link(store: Store, tenant: str, bot: Telegram) -> dict:
 
 def confirm_link(store: Store, tenant: str, bot: Telegram) -> dict:
     pending = get_setting(store, tenant, "telegram_link")
+    if not pending and get_setting(store, tenant, "telegram_chat_id") is not None:
+        return {"linked": True}  # the minute poller already took the /start message
     if not pending or datetime.fromisoformat(pending["expires"]) < datetime.now(timezone.utc):
         return {"linked": False, "message": "Savienošanas kods nav aktīvs — sāc no jauna."}
     updates = bot.call("getUpdates", timeout=0, allowed_updates=["message"])
@@ -130,3 +139,61 @@ def confirm_link(store: Store, tenant: str, bot: Telegram) -> dict:
             bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 07:00.")
             return {"linked": True}
     return {"linked": False, "message": "Vēl nav saņemts “Start” no Telegram. Nospied Start un mēģini vēlreiz."}
+
+
+# ------------------------------------------------------------ buttons (polled every minute)
+
+BUTTONS = {  # callback code -> (outcome or action, label)
+    "c": ("called", "Zvanīju"), "i": ("interested", "Ieinteresēts"), "n": ("not_interested", "Nav ieinteresēts"),
+    "b": ("callback", "Atzvanīt vēlāk"), "r": ("crm", "Pievienot CRM"), "x": ("ignored", "Ignorēt"),
+}
+LAYOUT = [["c", "i", "n"], ["b", "r", "x"]]
+
+
+def lead_buttons(listing_id: int, chosen: str | None = None) -> list[list[tuple[str, str]]]:
+    return [[(("✅ " if code == chosen else "") + BUTTONS[code][1], f"o:{listing_id}:{code}") for code in row]
+            for row in LAYOUT]
+
+
+def poll(store: Store, tenant: str, bot: Telegram, on_button) -> dict:
+    """Read new updates once: button presses and the /start link message.
+
+    on_button(listing_id, action) -> short reply text. Only the linked private chat is obeyed.
+    """
+    offset = get_setting(store, tenant, "telegram_offset")
+    payload = {"timeout": 0, "allowed_updates": ["message", "callback_query"]}
+    if offset is not None:
+        payload["offset"] = offset
+    updates = bot.call("getUpdates", **payload)
+    chat_id = get_setting(store, tenant, "telegram_chat_id")
+    handled = 0
+    for update in updates:
+        set_setting(store, tenant, "telegram_offset", update["update_id"] + 1)
+        query = update.get("callback_query")
+        if query:
+            message = query.get("message") or {}
+            reply = "Nav atļauts."
+            match = re.fullmatch(r"o:(\d+):([a-z])", query.get("data") or "")
+            from_owner = chat_id is not None and (message.get("chat") or {}).get("id") == chat_id
+            if from_owner and match and match.group(2) in BUTTONS:
+                listing_id, code = int(match.group(1)), match.group(2)
+                try:
+                    reply = on_button(listing_id, BUTTONS[code][0])
+                    bot.call("editMessageReplyMarkup", chat_id=chat_id, message_id=message.get("message_id"),
+                             reply_markup=keyboard(lead_buttons(listing_id, code)))
+                except Exception as err:  # one bad press must not stop the rest
+                    logger.warning("button %s failed: %s", query.get("data"), type(err).__name__)
+                    reply = "Neizdevās — mēģini panelī."
+                handled += 1
+            bot.call("answerCallbackQuery", callback_query_id=query["id"], text=reply[:190])
+            continue
+        message = update.get("message") or {}
+        chat = message.get("chat") or {}
+        pending = get_setting(store, tenant, "telegram_link")
+        is_start = pending and (message.get("text") or "").strip() == f"/start {pending['code']}"
+        if is_start and chat.get("type") == "private" \
+                and datetime.fromisoformat(pending["expires"]) >= datetime.now(timezone.utc):
+            set_setting(store, tenant, "telegram_chat_id", chat["id"])
+            set_setting(store, tenant, "telegram_link", None)
+            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 07:00.")
+    return {"updates": len(updates), "buttons": handled}

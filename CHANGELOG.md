@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- PACIK AI Agent phase 3: full ss.com listing pages read from the owner's PC, Gemini photo/text analysis and Latvian call plans (cached, budget-capped), Lead Score v2 (owner's points table, editable weights), Telegram cards with outcome buttons, 7/14/30/60/90-day re-checks, outcome analytics with weight suggestions, "brokers don't call" → do not contact.
 - PACIK AI Agent: PACIK.LV import every 15 minutes, instant Telegram alerts (sell soon / new HOT / price cut ≥5 %, quiet at night), ss.com read every 30 minutes from the owner's PC.
 - PACIK AI Agent: Pipedrive drafts with duplicate check (own links, website sync, phone, address), approval in a new "CRM" tab, follow-up activity; test mode (no writes) deployed. Telegram morning plan at 07:00 (waiting for the bot token).
 - PACIK AI Agent phase 1 MVP on branch `feature/pacik-ai-agent` (`ai-agent/`, separate service, not deployed): legal-source connectors, listing DB with dedup, price history and relisting, owner/agent classifier, PACIK valuation integration, explainable 0–100 seller score, dashboard and API. See PROGRESS.md.

@@ -8,6 +8,8 @@ agent's own call outcomes. No guesses about the owner's personal life.
 Weights are a first, hand-set version (v1). They are kept in one table so they can
 be recalibrated once enough call outcomes exist (docs: ai-agent/README.md).
 """
+import json
+
 from . import classify
 from .models import CONTACT_OUTCOMES
 
@@ -25,12 +27,12 @@ W = {
     "underpriced": 6,         # asking < estimate x 0.90: may want a fast sale
     "urgency": 12,
     "intent_sell_soon": 45, "intent_sell_3_6m": 30, "intent_just_curious": 5,
-    "outcome_callback": 10, "outcome_interested": 25,
-    "outcome_not_interested": -40, "outcome_has_agent": -50, "outcome_signed": -100,
+    "outcome_callback": 10, "outcome_interested": 25, "outcome_meeting": 30,
+    "outcome_not_interested": -40, "outcome_has_agent": -50, "outcome_signed": -100, "outcome_ignored": -100,
     "removed": -25,
 }
 
-PRIORITY_BANDS = [(70, "HOT"), (45, "WARM"), (0, "COLD")]
+PRIORITY_BANDS = [(65, "HOT"), (50, "WARM"), (0, "COLD")]  # HOT = "augsta"/"ļoti augsta" in v2
 
 
 def priority(score: int) -> str:
@@ -120,6 +122,10 @@ def next_action(listing: dict, scored: dict, valuation: dict | None) -> str:
     outcome = listing.get("contact_outcome")
     if outcome == "signed":
         return "Līgums noslēgts — nekas nav jādara."
+    if outcome == "ignored":
+        return "Ignorēts — netiek rādīts zvanu sarakstos."
+    if scored.get("do_not_contact"):
+        return "Pārdevējs sludinājumā lūdz aģentiem nezvanīt — pakalpojumus nepiedāvāt."
     if outcome in {"not_interested", "has_agent"}:
         return "Neuzbāzties; atgādinājums pēc 3 mēnešiem, ja sludinājums vēl aktīvs."
     if listing.get("seller_type") == "agent":
@@ -142,3 +148,166 @@ def next_action(listing: dict, scored: dict, valuation: dict | None) -> str:
         return "Zvanīt šonedēļ: noskaidrot pārdošanas termiņu."
     return "Novērot: pārbaudīt vēlreiz, ja cena samazinās."
 
+
+
+# ======================================================================== lead score v2
+# The owner's table (2026-12-08). Each criterion gives a fraction 0..1 of its maximum,
+# or None when the data is missing. Missing data is never counted against a lead: the
+# score is earned / (sum of maxima of the criteria we could judge) * 100, and the share of
+# judged criteria is reported separately as the score's confidence.
+# PACIK.LV submissions (the owner's own sale answer, no advert) keep seller-motivation-v1.
+
+MODEL_V2 = "lead-score-v2"
+DEFAULT_WEIGHTS = {
+    "owner": 20,          # confidence that the owner placed the advert
+    "photos": 20,         # weak photos = room for a professional service
+    "text": 10,           # weak advert text
+    "freshness": 10,      # new advert: be the first to call
+    "price_vs_market": 10,
+    "price_drops": 10,
+    "long_on_market": 10,
+    "motivation": 10,     # the seller's own words: "cena runājama", "steidzami", ...
+}
+CRITERIA_LV = {
+    "owner": "Īpašnieka sludinājums", "photos": "Vājas fotogrāfijas", "text": "Vājš apraksts",
+    "freshness": "Jauns sludinājums", "price_vs_market": "Cena neatbilst tirgum", "price_drops": "Cenas samazinājumi",
+    "long_on_market": "Ilgi tirgū", "motivation": "Pārdevēja norādīta motivācija",
+}
+BANDS_V2 = [(80, "ļoti augsta"), (65, "augsta"), (50, "vidēja"), (0, "zema")]
+# Call outcomes are applied after the table: they are facts about this lead, not advert traits.
+OUTCOME_ADJUST = {"interested": ("add", 10), "meeting": ("add", 15), "callback": ("add", 5), "not_interested": ("cap", 15),
+                  "has_agent": ("cap", 10), "signed": ("cap", 0), "ignored": ("cap", 5)}
+
+
+def band_v2(score: int) -> str:
+    return next(label for limit, label in BANDS_V2 if score >= limit)
+
+
+def weights(store=None, tenant: str = "default") -> dict:
+    if store is None:
+        return dict(DEFAULT_WEIGHTS)
+    row = store.one("SELECT value FROM settings WHERE tenant_id=? AND key='lead_score_weights'", (tenant,))
+    custom = json.loads(row["value"]) if row else {}
+    return {k: float(custom.get(k, v)) for k, v in DEFAULT_WEIGHTS.items()}
+
+
+def criteria_v2(listing: dict, metrics: dict, valuation: dict | None, page: dict | None,
+                analysis: dict | None) -> dict:
+    """criterion -> (fraction 0..1 or None, reason)."""
+    out = {}
+    seller, conf = listing.get("seller_type"), listing.get("seller_confidence") or 0
+    ai_seller = ((analysis or {}).get("seller") or {}).get("looks_like")
+    if seller == "owner":
+        out["owner"] = (conf, f"Pārdod īpašnieks (ticamība {conf:.0%})")
+    elif seller == "agent":
+        out["owner"] = (0.0, f"Aģenta sludinājums (ticamība {conf:.0%})")
+    elif ai_seller == "owner":
+        out["owner"] = (0.6, "Pēc teksta izskatās, ka pārdod īpašnieks (AI)")
+    elif ai_seller in ("agent", "developer"):
+        out["owner"] = (0.0, "Pēc teksta izskatās pēc aģenta/attīstītāja (AI)")
+    else:
+        out["owner"] = (None, "Nav zināms, vai pārdod īpašnieks")
+
+    photo = (analysis or {}).get("photo_quality")
+    if page and page.get("page_status") == "ok" and page.get("photo_count") == 0:
+        out["photos"] = (1.0, "Sludinājumā nav fotogrāfiju")
+    elif photo:
+        out["photos"] = ((100 - photo["score"]) / 100, f"Foto kvalitāte {photo['score']}/100")
+    else:
+        out["photos"] = (None, "Foto vēl nav analizēti")
+
+    text = (analysis or {}).get("text_quality")
+    rules = json.loads(page["text_json"]) if page and page.get("text_json") else None
+    if text:
+        out["text"] = ((100 - text["score"]) / 100, f"Apraksta kvalitāte {text['score']}/100")
+    elif rules:
+        out["text"] = ((100 - rules["score"]) / 100, f"Apraksta kvalitāte {rules['score']}/100 (pēc noteikumiem)")
+    else:
+        out["text"] = (None, "Pilns apraksts vēl nav nolasīts")
+
+    age = metrics["days_on_market"]
+    fresh = 1.0 if age <= 1 else 0.7 if age <= 3 else 0.4 if age <= 7 else 0.2 if age <= 14 else 0.0
+    out["freshness"] = (fresh, f"Sludinājums tirgū {age} d.")
+
+    price = listing.get("price")
+    if valuation and valuation.get("status") == "ok" and price:
+        gap = price / valuation["estimated_value"] - 1
+        frac = 1.0 if abs(gap) >= 0.25 else 0.7 if abs(gap) >= 0.15 else 0.4 if abs(gap) >= 0.08 else 0.0
+        if (valuation.get("confidence") or "").lower().startswith("zem"):
+            frac *= 0.6
+        where = "virs" if gap > 0 else "zem"
+        out["price_vs_market"] = (frac, f"Cena {gap:+.0%} {where} PACIK aprēķina")
+    else:
+        out["price_vs_market"] = (None, "Nav tirgus vērtības aprēķina")
+
+    drop = metrics["price_drop_pct"]
+    frac = 1.0 if drop >= 0.10 else 0.7 if drop >= 0.05 else 0.4 if drop > 0 else 0.0
+    if metrics["price_reductions"] >= 2:
+        frac = min(1.0, frac + 0.3)
+    out["price_drops"] = (frac, f"Cena samazināta par {drop:.1%} ({metrics['price_reductions']}x)" if drop
+                          else "Cena nav samazināta")
+
+    long_frac = 1.0 if age >= 90 else 0.7 if age >= 60 else 0.4 if age >= 30 else 0.2 if age >= 14 else 0.0
+    if metrics["times_relisted"]:
+        long_frac = max(long_frac, 0.6)
+    out["long_on_market"] = (long_frac, f"Tirgū {age} d." + (
+        f", publicēts atkārtoti {metrics['times_relisted']}x" if metrics["times_relisted"] else ""))
+
+    full_text = (page or {}).get("description") or f"{listing.get('title') or ''} {listing.get('description') or ''}"
+    phrases = set(classify.urgency_signals(full_text))
+    phrases |= {q.lower() for q in (analysis or {}).get("motivation_quotes") or []}
+    n = len(phrases)
+    out["motivation"] = (1.0 if n >= 2 else 0.6 if n == 1 else 0.0,
+                         ("Pārdevējs raksta: " + ", ".join(f"“{p}”" for p in sorted(phrases)[:3])) if n
+                         else "Nav norādīta pārdošanas motivācija")
+    return out
+
+
+def score_listing_v2(listing: dict, prop: dict, metrics: dict, valuation: dict | None, page: dict | None,
+                     analysis: dict | None, weight: dict | None = None) -> dict:
+    weight = weight or DEFAULT_WEIGHTS
+    crit = criteria_v2(listing, metrics, valuation, page, analysis)
+    earned = available = 0.0
+    reasons, missing = [], []
+    for name, (frac, text) in crit.items():
+        w = float(weight.get(name, 0))
+        if frac is None:
+            missing.append(CRITERIA_LV[name])
+            continue
+        available += w
+        earned += w * frac
+        if w * frac >= 0.5:
+            reasons.append({"points": round(w * frac), "reason": text, "signal": name})
+    total = sum(float(v) for v in weight.values()) or 100
+    score = round(earned / available * 100) if available else 0
+    if listing.get("seller_type") == "agent" and (listing.get("seller_confidence") or 0) >= 0.6:
+        score = min(score, 20)
+        reasons.append({"points": 0, "reason": "Aģenta sludinājums — nav potenciāls pārdevējs", "signal": "agent"})
+    outcome = listing.get("contact_outcome")
+    if outcome in OUTCOME_ADJUST:
+        how, value = OUTCOME_ADJUST[outcome]
+        score = min(100, score + value) if how == "add" else min(score, value)
+        reasons.append({"points": value if how == "add" else 0,
+                        "reason": f"Iepriekšējā saruna: {CONTACT_OUTCOMES[outcome].lower()}", "signal": "contact_outcome"})
+    if listing.get("status") == "removed":
+        score = min(score, 10)
+        reasons.append({"points": 0, "reason": "Sludinājums vairs nav aktīvs", "signal": "removed"})
+    if page and page.get("do_not_contact"):
+        reasons.append({"points": 0, "reason": "Pārdevējs lūdz aģentiem nezvanīt — nepiedāvāt pakalpojumus",
+                        "signal": "do_not_contact"})
+    confidence = available / total
+    return {
+        "score": max(0, min(100, score)),
+        "priority": priority(score),
+        "band": band_v2(score),
+        "reasons": sorted(reasons, key=lambda r: -abs(r["points"])),
+        "criteria": {k: {"fraction": None if f is None else round(f, 2), "max": weight.get(k), "reason": t}
+                     for k, (f, t) in crit.items()},
+        "missing": missing,
+        "confidence": round(confidence, 2),
+        "confidence_label": "augsta" if confidence >= 0.8 else "vidēja" if confidence >= 0.5 else "zema",
+        "data_completeness": round(confidence, 2),
+        "do_not_contact": bool(page and page.get("do_not_contact")),
+        "model": MODEL_V2,
+        "requires_human_review": True,
+    }

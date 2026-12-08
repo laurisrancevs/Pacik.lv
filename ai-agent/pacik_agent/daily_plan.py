@@ -48,7 +48,9 @@ def _line(card: dict) -> str:
         money = f"vērtējums {_eur(valuation['estimated_value'])}"
     else:
         money = ""
-    parts = [f"<b>{card['score']}</b> {head}", TYPE_LV.get(card["property_type"], ""), size, money]
+    photo = ((card.get("analysis") or {}).get("photo_quality") or {}).get("score")
+    parts = [f"<b>{card['score']}</b> {head}", TYPE_LV.get(card["property_type"], ""), size, money,
+             f"foto {photo}/100" if photo is not None else ""]
     text = " · ".join(p for p in parts if p)
     if reason:
         text += f"\n    <i>{_esc(reason)}</i>"
@@ -61,9 +63,9 @@ def build(svc: AgentService, now: datetime | None = None) -> dict:
     yesterday = (today - timedelta(days=1)).isoformat()
 
     new = svc.leads(since=yesterday, limit=500)
-    priority = svc.leads(min_score=45, limit=MAX_LIST)
+    priority = svc.leads(min_score=50, limit=MAX_LIST, callable_only=True)
     watch = [] if len(priority) >= MIN_GOOD else [
-        c for c in svc.leads(limit=60) if c["score"] is not None and c["score"] < 45
+        c for c in svc.leads(limit=60) if c["score"] is not None and c["score"] < 50
         and c["source"] != "pacik_submissions"][:10]
     week_ago = (today - timedelta(days=7)).isoformat()
     drops = [c for c in svc.leads(only_price_drops=True, limit=500)
@@ -131,7 +133,7 @@ def render(plan: dict) -> list[str]:
             head += f" — potenciālā komisija kopā {_eur(plan['commission_total'])}"
         blocks.append(head + "\n" + "\n".join(_line(c) for c in plan["priority"]))
     if len(plan["priority"]) < MIN_GOOD:
-        note = (f"ℹ️ Pietiekami augsta prioritāte (≥45) šobrīd: {len(plan['priority'])}. "
+        note = (f"ℹ️ Pietiekami augsta prioritāte (≥50) šobrīd: {len(plan['priority'])}. "
                 "Vēsture vēl krājas — prioritātes pieaugs ar laiku tirgū un cenu izmaiņām.")
         if plan["watch"]:
             note += "\n<b>Vērts apskatīt:</b>\n" + "\n".join(_line(c) for c in plan["watch"])

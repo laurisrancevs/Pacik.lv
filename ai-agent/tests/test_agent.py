@@ -162,11 +162,23 @@ def test_owner_scores_above_agent(svc):
     assert owner["score"] > agent["score"]
 
 
-def test_score_is_sum_of_reasons_and_bounded(svc):
-    card = _score(svc, description="bez starpniekiem, steidzami", published_at=date(2026, 1, 1))
-    assert 0 <= card["score"] <= 100
+def test_score_v1_is_sum_of_reasons_and_bounded(svc):
+    card = _score(svc, source="pacik_submissions", source_id="v1", declared_intent="sell_3_6m",
+                  contact_allowed=True, contact_phone="20000001", price=None)
+    assert card["score_model"] == "seller-motivation-v1"
     assert card["score"] == max(0, min(100, sum(r["points"] for r in card["score_reasons"])))
     assert all(r["reason"] for r in card["score_reasons"])
+
+
+def test_score_v2_rescales_over_known_criteria(svc):
+    card = _score(svc, description="bez starpniekiem, steidzami", published_at=date(2026, 1, 1))
+    assert card["score_model"] == "lead-score-v2" and 0 <= card["score"] <= 100
+    crit = card["score_criteria"]
+    known = {k: v for k, v in crit.items() if v["fraction"] is not None}
+    expected = round(sum(v["fraction"] * v["max"] for v in known.values()) / sum(v["max"] for v in known.values()) * 100)
+    assert card["score"] == expected
+    assert "Vājas fotogrāfijas" in card["score_missing"]  # not analysed = missing, not negative
+    assert card["score_confidence"] in {"zema", "vidēja", "augsta"}
 
 
 def test_declared_intent_makes_hot(svc):
@@ -185,7 +197,7 @@ def test_outcome_lowers_score(svc):
 
 def test_overpriced_vs_valuation(svc):
     card = _score(svc, price=150_000)  # FakeValuer says 120k
-    assert any(r["signal"] == "price_vs_value" for r in card["score_reasons"])
+    assert card["score_criteria"]["price_vs_market"]["fraction"] == 1.0
     assert card["price_vs_value"] == pytest.approx(0.25)
 
 
@@ -569,7 +581,7 @@ def test_telegram_link_requires_code(svc):
     assert telegram.confirm_link(svc.store, "default", bot)["linked"]
     assert telegram.get_setting(svc.store, "default", "telegram_chat_id") == 42
     assert bot_fake.sent[-1]["chat_id"] == 42
-    assert not telegram.confirm_link(svc.store, "default", bot)["linked"]  # code used up
+    assert telegram.get_setting(svc.store, "default", "telegram_link") is None  # code used up
 
 
 def test_api_send_plan(client, monkeypatch):
@@ -763,10 +775,11 @@ NIGHT = datetime(2026, 12, 8, 23, 30, tzinfo=RIGA)
 
 class _AlertBot:
     def __init__(self):
-        self.sent = []
+        self.sent, self.buttons = [], []
 
-    def send(self, chat_id, text):
+    def send(self, chat_id, text, buttons=None):
         self.sent.append(text)
+        self.buttons.append(buttons)
 
 
 def _pacik_sell_soon(svc, sid, area):
@@ -820,3 +833,208 @@ def test_alerts_price_drop_on_priority_listing(svc):
 
 def test_internal_pacik_import_closed_without_config(client):
     assert client.post("/internal/import/pacik-submissions").status_code == 404
+
+
+# ------------------------------------------------------------ ss.com pages, Gemini (faked), Lead Score v2
+
+from pacik_agent import enrich, outcomes, sscom_page  # noqa: E402
+from pacik_agent import gemini as gemini_mod  # noqa: E402
+import base64  # noqa: E402
+import json as _json  # noqa: E402
+
+PAGE = (FIX / "sscom_page_FAKE.html").read_text(encoding="utf-8")
+PAGE_OK = PAGE.replace("Mākleriem lūdzu nezvanīt!", "Pārdod īpašnieks.")
+PAGE_URL_T = "https://www.ss.com/msg/lv/real-estate/flats/riga/teika/abcdef.html"
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
+
+
+class FakeGemini:
+    def __init__(self, photo_score=30):
+        self.calls, self.photo_score = [], photo_score
+
+    def analyse_listing(self, facts, description, photos):
+        self.calls.append(("listing", facts, len(photos)))
+        return ({"photo_quality": {"score": self.photo_score, "issue_codes": ["dark"], "issues": ["Tumšas bildes"],
+                                   "missing_views": [], "main_photo_ok": False, "recommendations": ["Gaismu"]},
+                 "text_quality": {"score": 40, "issues": ["Īss"], "missing_info": [], "language_errors": [],
+                                  "contradictions": [], "recommendations": []},
+                 "seller": {"looks_like": "owner", "evidence": []},
+                 "motivation_quotes": ["Cena runājama", "izdomāts citāts"],
+                 "no_agents_requested": False, "no_agents_quote": "", "highlights": []}, 5000, 500)
+
+    def call_strategy(self, facts, description, analysis):
+        self.calls.append(("strategy", facts))
+        return ({"why_call": "Jauns īpašnieka sludinājums", "problems": ["Tumšas bildes"], "value_offer": "x",
+                 "opening": "Labdien! Mani sauc [vārds].", "questions": ["a", "b", "c", "d"],
+                 "objections": [], "next_step": "Tikšanās"}, 2000, 800)
+
+
+def _ss_listing(svc, **kw):
+    base = dict(source="ss_com", source_id="flats/riga/teika/abcdef", url=PAGE_URL_T, area=52, rooms=2, floor=3,
+                price=99_000, address="Testa iela 1, Rīga", observed_at=date.today())
+    base.update(kw)
+    r = pipeline.ingest(svc.store, "default", rec(**base))
+    svc.rescore([r["listing_id"]])
+    return r["listing_id"]
+
+
+def test_page_parser_and_redaction():
+    page = sscom_page.parse_page(PAGE)
+    assert page["status"] == "ok" and page["price"] == 95_000 and page["views"] == 137
+    assert page["options"]["Iela"] == "Testa iela 1" and page["date"] == "2026-12-05"
+    assert page["photos"] == ["https://i.ss.com/gallery/1/2/3/flats-riga-teika-111.800.jpg",
+                              "https://i.ss.com/gallery/1/2/3/flats-riga-teika-112.800.jpg"]  # no dupes, no foreign
+    assert "20-00" not in _json.dumps(page, ensure_ascii=False)  # contact block never read
+    assert sscom_page.parse_page((FIX / "sscom_page_removed_FAKE.html").read_text(encoding="utf-8"))["status"] == "removed"
+    assert sscom_page.parse_page(PAGE.replace("/ Pārdod", "/ Izīrē"))["status"] == "mismatch"
+    assert sscom_page.redact("zvani 26 123 456, a@b.lv; kadastrs 01000123456") == \
+        "zvani [tālrunis], [e-pasts]; kadastrs 01000123456"
+
+
+def test_no_agents_and_text_rules():
+    assert classify.no_agents_request("Mākleriem lūdzu nezvanīt!")
+    assert classify.no_agents_request("Агентам не беспокоить")
+    assert not classify.no_agents_request("Pārdod īpašnieks bez starpniekiem")
+    short = classify.text_quality("Pārdodu dzīvokli.", "apartment")
+    assert short["score"] < 40 and "plānojums" in short["missing"]
+
+
+def test_page_flow_do_not_contact(svc):
+    lid = _ss_listing(svc)
+    assert [i["listing_id"] for i in enrich.work(svc)] == [lid]
+    result = enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE)
+    assert result["status"] == "ok" and result["do_not_contact"] and result["photos_wanted"] == []
+    card = svc.card(lid)
+    assert card["do_not_contact"] and card["price"] == 95_000 and "nezvanīt" in card["next_action"]
+    assert card["id"] not in [c["id"] for c in svc.leads(callable_only=True)]
+    assert enrich.work(svc) == []  # read once; no re-check before 7 days
+
+
+def test_page_flow_analysis_cache_budget_and_strategy(svc, monkeypatch):
+    monkeypatch.setattr(enrich, "STRATEGY_MIN_SCORE", 0)
+    lid = _ss_listing(svc)
+    result = enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)
+    assert len(result["photos_wanted"]) == 2
+    with pytest.raises(ValueError):
+        enrich.analyse(svc, lid, [{"url": "https://i.ss.com/gallery/9/9/9/x.800.jpg",
+                                   "data": base64.b64encode(JPEG).decode()}], FakeGemini())
+    ai = FakeGemini()
+    photos = [{"url": u, "data": base64.b64encode(JPEG).decode()} for u in result["photos_wanted"]]
+    out = enrich.analyse(svc, lid, photos, ai)
+    assert out["status"] == "ok" and out["strategy"] == "ok" and out["usd"] > 0
+    card = svc.card(lid)
+    assert card["analysis"]["motivation_quotes"] == ["Cena runājama"]  # invented quote dropped
+    assert card["strategy"]["questions"] == ["a", "b", "c"]
+    assert card["score_criteria"]["photos"]["fraction"] == 0.7  # photo score 30 -> 70 % of 20 points
+    assert enrich.analyse(svc, lid, photos, ai)["status"] == "cached"
+    assert enrich.photos_wanted(svc, lid) == []
+    assert len([c for c in ai.calls if c[0] == "listing"]) == 1
+    usage = enrich.usage(svc.store, "default")
+    assert usage["today"]["calls"] == 2 and usage["month"]["usd"] > 0
+
+
+def test_daily_ai_cap(svc, monkeypatch):
+    monkeypatch.setattr(enrich, "AI_DAILY_LISTINGS", 0)
+    lid = _ss_listing(svc)
+    assert enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)["photos_wanted"] == []
+
+
+def test_page_changes_recheck_and_removal(svc):
+    lid = _ss_listing(svc, observed_at=date(2026, 11, 20), published_at=date(2026, 11, 20))
+    enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK, today=date(2026, 11, 20))
+    items = enrich.work(svc, today=date(2026, 12, 8))
+    assert items and items[0]["reason"] == "recheck_14d"
+    changed = PAGE_OK.replace("Remonts 2019. gadā.", "Remonts 2020. gadā. Cena runājama.")
+    assert enrich.ingest_page(svc, lid, PAGE_URL_T, changed)["changes"] == ["description_changed"]
+    enrich.ingest_page(svc, lid, PAGE_URL_T, (FIX / "sscom_page_removed_FAKE.html").read_text(encoding="utf-8"))
+    card = svc.card(lid)
+    assert card["status"] == "removed" and [e["kind"] for e in card["events"]] == ["description_changed",
+                                                                                 "removed_confirmed"]
+
+
+def test_page_for_other_advert_is_refused(svc):
+    lid = _ss_listing(svc, area=120)  # page says 52 m2
+    assert enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)["status"] == "mismatch"
+    with pytest.raises(KeyError):
+        enrich.ingest_page(svc, lid, "https://www.ss.com/msg/lv/real-estate/flats/riga/x/zzz.html", PAGE_OK)
+
+
+def test_gemini_cost():
+    assert gemini_mod.cost_usd("gemini-3.5-flash-lite", 1_000_000, 0) == 0.33
+    assert gemini_mod.price("gemini-3.8-flash", date(2026, 12, 20)) == (0.825, 4.125)
+    assert gemini_mod.price("gemini-3.8-flash", date(2027, 1, 2)) == (1.65, 8.25)
+
+
+def test_telegram_buttons(svc):
+    lid = _ss_listing(svc)
+    telegram.set_setting(svc.store, "default", "telegram_chat_id", 42)
+    pressed = []
+
+    def on_button(listing_id, action):
+        pressed.append((listing_id, action))
+        svc.record_outcome(listing_id, action, None, "telegram")
+        return "ok"
+    fake = FakeBot(updates=[
+        {"update_id": 5, "callback_query": {"id": "q1", "data": f"o:{lid}:i", "message": {"chat": {"id": 42}, "message_id": 7}}},
+        {"update_id": 6, "callback_query": {"id": "q2", "data": f"o:{lid}:x", "message": {"chat": {"id": 666}, "message_id": 8}}},
+    ])
+    calls = []
+    bot = telegram.Telegram("t", transport=lambda m, p: calls.append((m, p)) or (
+        {"ok": True, "result": fake.updates if "offset" not in p else []} if m == "getUpdates" else {"ok": True, "result": True}))
+    result = telegram.poll(svc.store, "default", bot, on_button)
+    assert result == {"updates": 2, "buttons": 1} and pressed == [(lid, "interested")]
+    assert svc.card(lid)["contact_outcome"] == "interested"
+    assert telegram.get_setting(svc.store, "default", "telegram_offset") == 7
+    answers = [p["text"] for m, p in calls if m == "answerCallbackQuery"]
+    assert answers == ["ok", "Nav atļauts."]
+    log = svc.store.one("SELECT features_json FROM outcome_log WHERE listing_id=?", (lid,))
+    assert _json.loads(log["features_json"])["model"] == "lead-score-v2"
+
+
+def test_card_text_has_no_contacts(svc, monkeypatch):
+    monkeypatch.setattr(enrich, "STRATEGY_MIN_SCORE", 0)
+    lid = _ss_listing(svc)
+    svc.set_contact(lid, "Slepens", "20000077", "test")
+    result = enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)
+    enrich.analyse(svc, lid, [{"url": u, "data": base64.b64encode(JPEG).decode()} for u in result["photos_wanted"]],
+                   FakeGemini())
+    text = alerts.card_text(svc.card(lid))
+    assert "Lead Score" in text and "Foto: 30/100" in text and "Sarunas ievads" in text
+    assert "20000077" not in text and "Slepens" not in text
+    assert len(telegram.lead_buttons(lid)[0]) == 3
+
+
+def test_outcome_learning_needs_data_then_suggests(svc):
+    report = outcomes.report(svc.store, "default", scoring.DEFAULT_WEIGHTS)
+    assert "Nepietiek datu" in report["status"] and not report["suggestions"]
+    with svc.store.tx() as conn:
+        for i in range(40):
+            photos_bad = i % 2 == 0
+            outcome = "meeting" if photos_bad and i % 4 == 0 else ("interested" if photos_bad else "not_interested")
+            conn.execute("INSERT INTO outcome_log (tenant_id, listing_id, outcome, at, actor, features_json) "
+                         "VALUES ('default', ?, ?, datetime('now'), 't', ?)",
+                         (1000 + i, outcome, _json.dumps({"criteria": {"photos": 0.8 if photos_bad else 0.1},
+                                                          "source": "ss_com"})))
+    report = outcomes.report(svc.store, "default", scoring.DEFAULT_WEIGHTS)
+    photos = [s for s in report["suggestions"] if s["criterion"] == "photos"]
+    assert photos and photos[0]["suggested"] > 20 and report["total"]["n"] == 40
+
+
+def test_api_pc_endpoints(client, monkeypatch):
+    from pacik_agent import api
+    h = {"X-Agent-Token": "secret-test-token"}
+    svc = api._state["service"]
+    lid = _ss_listing(svc)
+    monkeypatch.setattr(api, "_gemini", lambda: FakeGemini())
+    work = client.get("/api/v1/sscom/work", headers=h).json()
+    assert work["items"][0]["listing_id"] == lid
+    page = client.post("/api/v1/sscom/page", headers=h, json={"listing_id": lid, "url": PAGE_URL_T, "html": PAGE_OK}).json()
+    photos = [{"url": u, "data": base64.b64encode(JPEG).decode()} for u in page["photos_wanted"]]
+    assert client.post("/api/v1/sscom/photos", headers=h, json={"listing_id": lid, "photos": photos}).json()["status"] == "ok"
+    assert client.get("/api/v1/ai/usage", headers=h).json()["today"]["calls"] >= 1
+    bad = client.put("/api/v1/scoring/weights", headers=h, json={"weights": {"nope": 5}})
+    assert bad.status_code == 422
+    ok = client.put("/api/v1/scoring/weights", headers=h, json={"weights": {"photos": 30}}).json()
+    assert ok["weights"]["photos"] == 30
+    assert "status" in client.get("/api/v1/insights/outcomes", headers=h).json()
+    assert client.post("/internal/telegram/poll").status_code == 404

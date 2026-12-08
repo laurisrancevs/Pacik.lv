@@ -1,4 +1,5 @@
 """Use cases on top of the store: run an import, score, and build dashboard views."""
+import hashlib
 import json
 import logging
 import os
@@ -67,7 +68,7 @@ class AgentService:
         if listing_ids is None:
             listing_ids = [r["id"] for r in self.store.query(
                 "SELECT id FROM listings WHERE tenant_id=?", (self.tenant,))]
-        count = 0
+        count, weight = 0, None
         for listing_id in listing_ids:
             listing = self.store.one("SELECT * FROM listings WHERE id=?", (listing_id,))
             prop = self.store.one("SELECT * FROM properties WHERE id=?", (listing["property_id"],))
@@ -77,12 +78,27 @@ class AgentService:
             elif prop["valuation_json"]:
                 valuation = json.loads(prop["valuation_json"])
             metrics = pipeline.listing_metrics(self.store, listing_id, today)
-            result = scoring.score_listing(listing, prop, metrics, valuation)
+            if listing["source"] == "pacik_submissions":
+                result = scoring.score_listing(listing, prop, metrics, valuation)
+            else:
+                if weight is None:
+                    weight = scoring.weights(self.store, self.tenant)
+                page = self.store.one("SELECT * FROM listing_pages WHERE listing_id=?", (listing_id,))
+                analysis = self._latest_ai(listing_id, "listing")
+                result = scoring.score_listing_v2(listing, prop, metrics, valuation, page, analysis, weight)
             with self.store.tx() as conn:
                 conn.execute("UPDATE listings SET score=?, score_json=?, scored_at=datetime('now') WHERE id=?",
                              (result["score"], json.dumps(result, ensure_ascii=False), listing_id))
             count += 1
         return count
+
+    def _latest_ai(self, listing_id: int, kind: str) -> dict | None:
+        row = self.store.one("SELECT result_json, model, created_at, cost_usd FROM ai_analyses WHERE listing_id=? "
+                             "AND kind=? AND status='ok' ORDER BY id DESC LIMIT 1", (listing_id, kind))
+        if not row:
+            return None
+        return {**json.loads(row["result_json"]),
+                "_meta": {"model": row["model"], "at": row["created_at"], "cost_usd": row["cost_usd"]}}
 
     # ------------------------------------------------------------ views
     def card(self, listing_id: int, today: date | None = None) -> dict | None:
@@ -93,6 +109,7 @@ class AgentService:
         valuation = json.loads(prop["valuation_json"]) if prop["valuation_json"] else None
         scored = json.loads(listing["score_json"]) if listing["score_json"] else None
         metrics = pipeline.listing_metrics(self.store, listing_id, today)
+        page = self.store.one("SELECT * FROM listing_pages WHERE listing_id=?", (listing_id,))
         price = listing["price"]
         base_for_commission = price or (valuation or {}).get("estimated_value")
         gap = None
@@ -137,12 +154,29 @@ class AgentService:
             "score_reasons": scored["reasons"] if scored else [],
             "data_completeness": scored["data_completeness"] if scored else None,
             "next_action": scoring.next_action(listing, scored, valuation) if scored else None,
+            "score_model": scored.get("model") if scored else None,
+            "score_band": scored.get("band") if scored else None,
+            "score_confidence": scored.get("confidence_label") if scored else None,
+            "score_criteria": scored.get("criteria") if scored else None,
+            "score_missing": scored.get("missing") if scored else None,
+            "do_not_contact": bool(page and page["do_not_contact"]),
+            "do_not_contact_reason": page["do_not_contact_reason"] if page else None,
+            "page": None if not page else {
+                "status": page["page_status"], "fetched_at": page["fetched_at"], "checks": page["checks"],
+                "description": page["description"], "options": json.loads(page["options_json"] or "{}"),
+                "date": page["page_date"], "views": page["views"], "photo_count": page["photo_count"],
+                "text_rules": json.loads(page["text_json"]) if page["text_json"] else None},
+            "events": self.store.query("SELECT at, kind FROM listing_events WHERE listing_id=? ORDER BY id",
+                                       (listing_id,)),
+            "analysis": self._latest_ai(listing_id, "listing"),
+            "strategy": self._latest_ai(listing_id, "strategy"),
             **metrics,
         }
 
     def leads(self, *, min_score: int = 0, limit: int = 50, property_type: str | None = None,
               include_agents: bool = False, only_price_drops: bool = False, source: str | None = None,
-              since: str | None = None, status: str = "active") -> list[dict]:
+              since: str | None = None, status: str = "active", callable_only: bool = False) -> list[dict]:
+        """callable_only: leave out adverts whose seller asks agents not to call, and ignored leads."""
         sql = ["SELECT l.id FROM listings l JOIN properties p ON p.id=l.property_id WHERE l.tenant_id=?"]
         params: list = [self.tenant]
         if status:
@@ -159,6 +193,9 @@ class AgentService:
         if since:
             sql.append("AND l.first_seen>=?")
             params.append(since)
+        if callable_only:
+            sql.append("AND COALESCE(l.contact_outcome,'') NOT IN ('ignored','signed','has_agent','not_interested') "
+                       "AND l.id NOT IN (SELECT listing_id FROM listing_pages WHERE do_not_contact=1)")
         if min_score:
             sql.append("AND COALESCE(l.score,0)>=?")
             params.append(min_score)
@@ -183,9 +220,9 @@ class AgentService:
         t = self.tenant
         totals = q("SELECT COUNT(*) AS listings, COUNT(DISTINCT property_id) AS properties, "
                    "SUM(status='active') AS active, SUM(seller_type='owner') AS owners, "
-                   "SUM(seller_type='agent') AS agents, SUM(score>=70) AS hot, "
-                   "SUM(score>=45 AND score<70) AS warm, SUM(is_demo) AS demo, "
-                   "SUM(contact_outcome IS NULL AND score>=45 AND status='active') AS uncontacted "
+                   "SUM(seller_type='agent') AS agents, SUM(score>=65) AS hot, "
+                   "SUM(score>=50 AND score<65) AS warm, SUM(is_demo) AS demo, "
+                   "SUM(contact_outcome IS NULL AND score>=50 AND status='active') AS uncontacted "
                    "FROM listings WHERE tenant_id=?", (t,))
         drop_count = len(self.leads(only_price_drops=True, limit=10_000))
         last_runs = self.store.query("SELECT source, started_at, finished_at, stats_json, error FROM import_runs "
@@ -207,8 +244,30 @@ class AgentService:
         if not updated:
             raise KeyError(listing_id)
         self.store.audit(self.tenant, actor, "contact_outcome", listing_id, {"outcome": outcome})
+        self._log_outcome(listing_id, outcome, actor)
         self.rescore([listing_id], value=False)
         return self.card(listing_id)
+
+    def _log_outcome(self, listing_id: int, outcome: str, actor: str):
+        """Snapshot of what the agent knew when the call happened: the material for learning."""
+        listing = self.store.one("SELECT source, score, score_json, seller_type FROM listings WHERE id=?",
+                                 (listing_id,))
+        scored = json.loads(listing["score_json"]) if listing["score_json"] else {}
+        analysis = self._latest_ai(listing_id, "listing") or {}
+        strategy = self._latest_ai(listing_id, "strategy") or {}
+        features = {
+            "source": listing["source"], "score": listing["score"], "model": scored.get("model"),
+            "seller_type": listing["seller_type"],
+            "criteria": {k: v.get("fraction") for k, v in (scored.get("criteria") or {}).items()},
+            "photo_issue_codes": (analysis.get("photo_quality") or {}).get("issue_codes") or [],
+            "photo_score": (analysis.get("photo_quality") or {}).get("score"),
+            "opening_id": hashlib.sha256((strategy.get("opening") or "").encode()).hexdigest()[:12]
+            if strategy.get("opening") else None,
+        }
+        with self.store.tx() as conn:
+            conn.execute("INSERT INTO outcome_log (tenant_id, listing_id, outcome, at, actor, features_json) "
+                         "VALUES (?,?,?, datetime('now'), ?, ?)",
+                         (self.tenant, listing_id, outcome, actor, json.dumps(features, ensure_ascii=False)))
 
     def set_contact(self, listing_id: int, name: str | None, phone: str, actor: str) -> dict:
         """The agent enters a contact he obtained himself (e.g. from the ss.com listing page)."""

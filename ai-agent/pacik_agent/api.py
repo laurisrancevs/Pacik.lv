@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import alerts, crm, daily_plan, retention, telegram
+from . import alerts, crm, daily_plan, enrich, gemini, outcomes, retention, scoring, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -90,10 +90,11 @@ def leads(
     source: str | None = Query(None, max_length=40),
     since: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     status: str = Query("active", pattern="^(active|removed|)$"),
+    callable_only: bool = False,
 ):
     return service().leads(min_score=min_score, limit=limit, property_type=property_type,
                            include_agents=include_agents, only_price_drops=price_drops, source=source,
-                           since=since, status=status)
+                           since=since, status=status, callable_only=callable_only)
 
 
 @app.get("/api/v1/leads/{listing_id}")
@@ -268,6 +269,115 @@ def import_sscom_feeds(body: FeedsIn, actor: str = Depends(require_token)):
     return {k: v for k, v in stats.items() if k != "problems"} | {"problems": len(stats["problems"])}
 
 
+# ------------------------------------------------------------ ss.com pages + Gemini (PC-driven)
+
+MAX_PAGE_CHARS = 3_000_000
+_ai: dict = {}
+
+
+def _gemini() -> gemini.Gemini:
+    if "client" not in _ai:
+        _ai["client"] = gemini.Gemini()
+    return _ai["client"]
+
+
+@app.get("/api/v1/sscom/work")
+def sscom_work(limit: int = Query(enrich.PAGES_PER_RUN, ge=1, le=50), actor: str = Depends(require_token)):
+    """Which ss.com advert pages the owner's PC should read now."""
+    return {"items": enrich.work(service(), limit), "pause_s": 5}
+
+
+class PageIn(BaseModel):
+    listing_id: int
+    url: str = Field(max_length=300)
+    html: str = Field(max_length=MAX_PAGE_CHARS)
+
+
+@app.post("/api/v1/sscom/page")
+def sscom_page_in(body: PageIn, actor: str = Depends(require_token)):
+    try:
+        result = enrich.ingest_page(service(), body.listing_id, body.url, body.html)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    persist(service().store)
+    return result
+
+
+class PhotoIn(BaseModel):
+    url: str = Field(max_length=300)
+    data: str = Field(max_length=2_100_000)  # base64 of <= 1.5 MB
+
+
+class PhotosIn(BaseModel):
+    listing_id: int
+    photos: list[PhotoIn] = Field(max_length=enrich.MAX_PHOTOS)
+
+
+@app.post("/api/v1/sscom/photos")
+def sscom_photos(body: PhotosIn, actor: str = Depends(require_token)):
+    try:
+        result = enrich.analyse(service(), body.listing_id, [p.model_dump() for p in body.photos], _gemini())
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    except ValueError as err:
+        raise HTTPException(422, str(err))
+    persist(service().store)
+    return result
+
+
+@app.post("/api/v1/sscom/done")
+def sscom_done(actor: str = Depends(require_token)):
+    """End of a PC run: send alerts for what changed, save once more."""
+    result = _alert()
+    persist(service().store)
+    return {"alerts": result}
+
+
+@app.post("/api/v1/leads/{listing_id}/strategy")
+def lead_strategy(listing_id: int, actor: str = Depends(require_token)):
+    _card_or_404(listing_id)
+    result = enrich.strategy(service(), listing_id, _gemini(), force=True)
+    persist(service().store)
+    if result["status"] == "error":
+        raise HTTPException(502, "Zvana plānu neizdevās sagatavot. Mēģini vēlāk.")
+    return result | {"card": service().card(listing_id)}
+
+
+@app.get("/api/v1/ai/usage")
+def ai_usage(actor: str = Depends(require_token)):
+    return enrich.usage(service().store, service().tenant)
+
+
+@app.get("/api/v1/scoring/weights")
+def get_weights(actor: str = Depends(require_token)):
+    svc = service()
+    return {"weights": scoring.weights(svc.store, svc.tenant), "defaults": scoring.DEFAULT_WEIGHTS,
+            "labels": scoring.CRITERIA_LV}
+
+
+class WeightsIn(BaseModel):
+    weights: dict[str, float]
+
+
+@app.put("/api/v1/scoring/weights")
+def put_weights(body: WeightsIn, actor: str = Depends(require_token)):
+    svc = service()
+    unknown = set(body.weights) - set(scoring.DEFAULT_WEIGHTS)
+    if unknown or any(not 0 <= v <= 50 for v in body.weights.values()):
+        raise HTTPException(422, "Nederīgi svari (zināmi kritēriji, 0–50 punkti).")
+    telegram.set_setting(svc.store, svc.tenant, "lead_score_weights", body.weights)
+    svc.store.audit(svc.tenant, actor, "weights_changed", None, body.weights)
+    count = svc.rescore(value=False)
+    persist(svc.store)
+    return {"weights": scoring.weights(svc.store, svc.tenant), "rescored": count}
+
+
+@app.get("/api/v1/insights/outcomes")
+def outcome_insights(actor: str = Depends(require_token)):
+    svc = service()
+    return outcomes.report(svc.store, svc.tenant, scoring.weights(svc.store, svc.tenant))
+
+
 def _feed_of(url: str) -> str:
     from .sscom import BASE
     return url.removeprefix(BASE).removesuffix("/rss/")
@@ -282,15 +392,28 @@ def _bot() -> telegram.Telegram:
     return telegram.Telegram(token)
 
 
+TOP_CARDS = 5
+
+
 def _send_plan() -> dict:
     svc = service()
     chat_id = telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id")
     if chat_id is None:
         return {"sent": 0, "reason": "Telegram nav savienots"}
-    messages = daily_plan.render(daily_plan.build(svc))
+    plan = daily_plan.build(svc)
+    messages = daily_plan.render(plan)
     bot = _bot()
     for text in messages:
         bot.send(chat_id, text)
+    # The best few as full cards with buttons; they count as alerted so they are not repeated today.
+    top = [c for c in plan["priority"] if c["priority"] == "HOT"][:TOP_CARDS]
+    for card in top:
+        bot.send(chat_id, alerts.card_text(card), buttons=telegram.lead_buttons(card["id"]))
+    with svc.store.tx() as conn:
+        conn.executemany("INSERT OR IGNORE INTO alerts_sent (tenant_id, key, kind, listing_id, at, delivered) "
+                         "VALUES (?,?, 'hot', ?, datetime('now'), 1)",
+                         [(svc.tenant, f"hot:{c['id']}", c["id"]) for c in top])
+    messages += [""] * len(top)
     svc.store.audit(svc.tenant, "daily_plan", "telegram_sent", None, {"messages": len(messages)})
     persist(svc.store)
     return {"sent": len(messages)}
@@ -353,6 +476,52 @@ def scheduled_daily_plan(request: Request):
     result = _send_plan()
     logging.getLogger("pacik_agent").info("daily plan: %s", result)
     return result
+
+
+def _on_button(listing_id: int, action: str) -> str:
+    """A press on a Telegram lead card. CRM: only a draft; Pipedrive still needs approval in the dashboard."""
+    svc = service()
+    card = svc.card(listing_id)
+    if card is None:
+        return "Īpašums vairs nav datubāzē."
+    if action == "crm":
+        if not (card.get("contact") or {}).get("phone"):
+            return "Ievadi tālruni kartītē panelī (no ss.com sludinājuma), tad sagatavo CRM ierakstu."
+        try:
+            check = crm.lookup(svc.store, card, _crm_client())
+            crm.create_draft(svc.store, svc.tenant, card, check, "telegram")
+        except ValueError as err:
+            return str(err)
+        except crm.CrmError:
+            return "Pipedrive nav sasniedzams — mēģini panelī."
+        return "CRM melnraksts izveidots — apstiprini panelī sadaļā “CRM”."
+    svc.record_outcome(listing_id, action, None, "telegram")
+    return f"Atzīmēts: {CONTACT_OUTCOMES[action]}"
+
+
+def _poll_telegram() -> dict:
+    svc = service()
+    token = telegram.bot_token()
+    if not token:
+        return {"skipped": "no_bot"}
+    result = telegram.poll(svc.store, svc.tenant, telegram.Telegram(token), _on_button)
+    if result["updates"]:
+        persist(svc.store)
+    return result
+
+
+@app.post("/internal/telegram/poll", include_in_schema=False)
+def scheduled_telegram_poll(request: Request):
+    verify_scheduler(request)
+    return _poll_telegram()
+
+
+@app.post("/api/v1/telegram/poll")
+def telegram_poll_now(actor: str = Depends(require_token)):
+    try:
+        return _poll_telegram()
+    except telegram.TelegramError as err:
+        raise HTTPException(502, str(err))
 
 
 # ------------------------------------------------------------ Pipedrive (approval-based)

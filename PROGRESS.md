@@ -149,6 +149,26 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - Cost: one more Cloud Scheduler job (about 0.10 USD/month). The rest stays in free tiers.
 - Deployed revision `pacik-ai-agent-00015-4gj`. Tests: 63 passed.
 
+## 2026-12-08 — Phase 3: deeper seller finding (owner's spec "padziļināta pārdevēju atrašanas algoritma izstrāde")
+
+Done (details in `ai-agent/README.md`, "Listing enrichment and Lead Score v2"):
+
+- **Page reader.** Reads full ss.com pages from the owner's PC. Re-checks at 7/14/30/60/90 days. Records removal, description and photo changes as confirmed events. A slug and area check protects against ss.com's redirect to other adverts.
+- **Text check (rules).** Quality, missing info, urgency phrases. "Mākleriem nezvanīt" sets do_not_contact.
+- **Gemini analysis.** Flash-Lite scores photos and text, 0–100. 3.8 Flash writes a Latvian call plan for listings scoring ≥ 60. Results are cached and budget capped.
+- **Lead Score v2.** Uses the owner's points table and bands. Missing data is not counted against a listing. Confidence is shown separately. Weights are editable.
+- **Telegram.** Cards with 6 buttons, polled each minute 07–22 (`pacik-agent-telegram-poll`).
+- **Learning from calls.** "Analītika" tab with weight suggestions after 30 outcomes.
+- **Granted** `roles/aiplatform.user` to `id-pacik-ai-agent@`. **Deployed** revision `pacik-ai-agent-00016-pgw`.
+
+Decisions:
+
+- **No BigQuery.** The data is < 1 MB. SQLite + GCS is enough, and BigQuery would add cost and maintenance without a need.
+- **Credits.** Whether the promo credits (expire 2026-12-16) cover Vertex AI could not be verified from the CLI. The owner can see it in Billing → Credits.
+- **ss.com from the PC only.** ss.com blocks Cloud Run, and that block is not bypassed.
+
+Tests: 76 passed.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
