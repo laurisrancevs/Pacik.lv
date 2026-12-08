@@ -320,7 +320,7 @@ def test_api_flow(client):
     assert r.json()["contact_outcome"] == "callback"
     assert client.post(f"/api/v1/leads/{lid}/outcome", json={"outcome": "bad"}, headers=h).status_code == 422
     assert client.get("/api/v1/dashboard", headers=h).json()["totals"]["properties"] == 4
-    assert any(s["key"] == "ss_com" and not s["enabled"] for s in client.get("/api/v1/sources", headers=h).json())
+    assert any(s["key"] == "ss_com" and s["enabled"] for s in client.get("/api/v1/sources", headers=h).json())
     page = client.get("/")
     assert page.status_code == 200 and "PACIK AI Agent" in page.text
 
@@ -408,3 +408,67 @@ def test_retention_keeps_data_when_firestore_unreadable(svc):
 
 def test_internal_retention_closed_without_config(client):
     assert client.post("/internal/retention").status_code == 404
+
+
+# ------------------------------------------------------------ ss.com RSS
+
+from pacik_agent.sscom import SsComRssSource  # noqa: E402
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+def _ss_source(price_override=None):
+    def fetch(url):
+        name = "sscom_land_FAKE.xml" if "plots-and-lands" in url else "sscom_flats_FAKE.xml"
+        data = (FIX / name).read_text(encoding="utf-8")
+        if price_override:
+            data = data.replace("135,000", price_override)
+        return data.encode("utf-8")
+    return SsComRssSource(feeds=["flats/riga/all/sell", "plots-and-lands/riga-region/all/sell"],
+                          fetch=fetch, pause_s=0)
+
+
+def test_sscom_parse_fields():
+    recs = {r.source_id.split("/")[-1]: r for r in _ss_source().fetch()}
+    a = recs["testaa"]
+    assert (a.property_type, a.address, a.city) == ("apartment", "Testa 39, Rīga", "Rīga")
+    assert (a.price, a.area, a.rooms, a.floor) == (135000, 72, 3, 4)
+    assert a.published_at == date(2026, 9, 1)
+    assert a.contact_phone is None and a.photo_url is None and not a.contact_allowed
+    assert recs["testbb"].price == 99900 and recs["testbb"].address == "Parauga 1, Rīga"
+    land = recs["testcc"]
+    assert land.property_type == "land" and land.land_area == 1200 and land.city == "Mārupe"
+    assert land.address == "Mārupe, Mārupe"  # truncated street falls back to the area block
+
+
+def test_sscom_import_scores_and_price_drop(svc):
+    stats = svc.run_import(_ss_source(), today=TODAY)
+    assert stats["created"] == 3
+    cards = {c["source_id"].split("/")[-1]: c for c in svc.leads(include_agents=True, limit=10)}
+    assert cards["testaa"]["seller_type"] == "owner"
+    assert cards["testbb"]["seller_type"] == "agent"  # developer
+    assert "ss.com" in cards["testaa"]["next_action"] or cards["testaa"]["priority"] == "COLD"
+    svc.run_import(_ss_source("125,000"), today=TODAY)
+    card = svc.card(cards["testaa"]["id"], TODAY)
+    assert card["price"] == 125000 and card["price_reductions"] == 1
+
+
+def test_sscom_bad_feed_does_not_stop_others(svc):
+    def fetch(url):
+        if "plots" in url:
+            raise OSError("down")
+        return (FIX / "sscom_flats_FAKE.xml").read_bytes()
+    source = SsComRssSource(feeds=["plots-and-lands/riga/all/sell", "flats/riga/all/sell"], fetch=fetch, pause_s=0)
+    stats = svc.run_import(source, today=TODAY)
+    assert stats["created"] == 2 and stats["rejected"] == [{"feed": "plots-and-lands/riga/all/sell",
+                                                            "reason": "OSError: down"}]
+
+
+def test_street_variants():
+    client = PacikValuationClient("http://x")
+    assert "Valdemāra iela 39" in client.street_variants("Valdemāra 39")
+    assert client.street_variants("Brīvības iela 1") == ["Brīvības iela 1"]
+
+
+def test_internal_sscom_closed_without_config(client):
+    assert client.post("/internal/import/sscom").status_code == 404

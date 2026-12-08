@@ -7,6 +7,7 @@ property (valuation_json) and refreshed after VALUATION_MAX_AGE_DAYS.
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,11 +23,23 @@ API_TYPE = {"apartment": "Dzīvoklis", "house": "Privātmāja", "land": "Zeme"}
 
 
 class PacikValuationClient:
+    # The public API allows /valuation 30/min and /search 120/min per IP; stay below.
+    MIN_INTERVAL = {"/valuation": 2.5, "/search": 0.6}
+
     def __init__(self, base_url: str = PACIK_API, timeout: float = 90):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self._last: dict[str, float] = {}
+        self._cache: dict[tuple, str | None] = {}
+
+    def _throttle(self, path: str):
+        wait = self.MIN_INTERVAL.get(path, 0) - (time.monotonic() - self._last.get(path, 0))
+        if wait > 0:
+            time.sleep(wait)
+        self._last[path] = time.monotonic()
 
     def _get(self, path: str, params: dict) -> tuple[int, dict]:
+        self._throttle(path)
         url = f"{self.base_url}{path}?{urllib.parse.urlencode(params)}"
         try:
             with urllib.request.urlopen(url, timeout=self.timeout) as resp:
@@ -37,18 +50,44 @@ class PacikValuationClient:
             except ValueError:
                 return err.code, {}
 
+    STREET_TYPES = ("iela", "gatve", "prospekts", "bulvāris", "aleja", "šoseja", "laukums")
+
+    def street_variants(self, street: str) -> list[str]:
+        """Portals drop the street type ('Valdemāra 39'); VZD has 'Krišjāņa Valdemāra iela 39'."""
+        tokens = street.split()
+        if len(tokens) < 2 or any(t.casefold() in self.STREET_TYPES for t in tokens[:-1]):
+            return [street]
+        name, number = " ".join(tokens[:-1]), tokens[-1]
+        return [street] + [f"{name} {kind} {number}" for kind in self.STREET_TYPES[:4]]
+
     def resolve_address(self, address: str, city: str) -> str | None:
         """Map a portal address to the VZD standard form the valuation needs."""
         street = address.split(",")[0].strip()
         city_cf = (city or "").strip().casefold()
+        key = (street.casefold(), city_cf)
+        if key in self._cache:
+            return self._cache[key]
+        result = None
+        for variant in self.street_variants(street):
+            result = self._search(variant, city, city_cf)
+            if result:
+                break
+        self._cache[key] = result
+        return result
+
+    def _search(self, street: str, city: str, city_cf: str) -> str | None:
         # /search is a substring match capped at 10 results, so put the town in the query.
         queries = [f"{street}, {city}".strip(", "), street] if city_cf else [street]
+        want = street.casefold()
         for query in queries:
             status, body = self._get("/search", {"q": query})
             if status != 200:
                 continue
-            exact = [r["address"] for r in body.get("results", [])
-                     if r["address"].split(",")[0].strip().casefold() == street.casefold()]
+            exact = []
+            for r in body.get("results", []):
+                first = r["address"].split(",")[0].strip().casefold()
+                if first == want or first.endswith(" " + want):
+                    exact.append(r["address"])
             for candidate in exact:
                 parts = [p.strip().casefold() for p in candidate.split(",")]
                 if city_cf and city_cf in parts[1:]:

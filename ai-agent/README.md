@@ -22,10 +22,34 @@ Phase 1 (MVP) is deterministic code with no LLM. Nothing contacts owners automat
 |---|---|
 | Authorised CSV export / partner feed | **Connected.** Every row needs `authorized_source=true`. |
 | PACIK.LV valuation leads (Firestore `pacik-eu`, privacy consent only) | **Connected.** The service account needs `roles/datastore.viewer`. |
-| SS.COM | Not used (owner decision 2026-12-06). |
+| SS.COM | Connector built and tested (2026-12-08, owner decision). **Blocked from Google Cloud:** ss.com does not answer requests from Cloud Run (connection timeout); it works from a home connection. The scheduler job `pacik-agent-sscom` is paused. We do not route around the block. |
 | Facebook Marketplace / groups | Not connected: Meta's terms forbid automated collection, and there is no API. |
 | City24 / cenubanka.lv | Not connected: needs a written agreement. |
 | Pipedrive (read, duplicate check) | Phase 2. The existing site sync already pushes PACIK.LV leads. |
+
+### SS.COM connector (`pacik_agent/sscom.py`)
+
+What the connector reads:
+
+- Only the site's own RSS feeds. robots.txt allows them, and so does the listings area.
+- Eight feeds: flats, houses and land in Rīga, Pierīga and Jūrmala. Change them with `SSCOM_FEEDS`.
+- Requests are polite: one request per feed, a 3 s pause between feeds, an honest User-Agent, once an hour.
+
+What it stores:
+
+- listing facts only: address, area, land area, rooms, floor, series, price, date, the first ~130 characters of the text, and the link.
+- No phones, names or photos. The rules (6.2.1, 5.16, 7.5, in force 11.07.2026) forbid obtaining user data, so the agent opens the link and sees the phone on ss.com.
+
+Address matching tries the street types, because ss.com writes "Valdemāra 39" while VZD has "Krišjāņa Valdemāra iela 39".
+
+Valuation calls are throttled to stay under the public API limits: /valuation 30/min, /search 120/min.
+
+Limits:
+
+- RSS shows only new or re-bumped listings. Price changes appear only when a listing reappears.
+- "Removed" cannot be detected.
+- Seller type is often "unknown", because only the opening words of the text are in the feed.
+- Reading full listing pages would improve this, but it is a further step that needs a new decision.
 
 ### Score (model `seller-motivation-v1`)
 
@@ -97,7 +121,7 @@ Then open http://127.0.0.1:8091 and paste the key when asked. The key is kept on
 ### Redeploy
 
 ```powershell
-gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 --concurrency 20 --timeout 900 --service-account id-pacik-ai-agent@pacik-lv.iam.gserviceaccount.com --set-env-vars AGENT_DB_GCS=gs://pacik-lv-ai-agent-private/agent.db,FIRESTORE_DATABASE=pacik-eu,GOOGLE_CLOUD_PROJECT=pacik-lv,RETENTION_INVOKER=pacik-retention@pacik-lv.iam.gserviceaccount.com,SERVICE_URL=https://pacik-ai-agent-581028202745.europe-west1.run.app --set-secrets AGENT_API_TOKEN=agent-api-token:latest
+gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 --concurrency 20 --timeout 3600 --service-account id-pacik-ai-agent@pacik-lv.iam.gserviceaccount.com --set-env-vars AGENT_DB_GCS=gs://pacik-lv-ai-agent-private/agent.db,FIRESTORE_DATABASE=pacik-eu,GOOGLE_CLOUD_PROJECT=pacik-lv,SCHEDULER_INVOKER=pacik-retention@pacik-lv.iam.gserviceaccount.com,SERVICE_URL=https://pacik-ai-agent-581028202745.europe-west1.run.app --set-secrets AGENT_API_TOKEN=agent-api-token:latest
 ```
 
 A push does not deploy the agent. Deploy it manually with the command above.

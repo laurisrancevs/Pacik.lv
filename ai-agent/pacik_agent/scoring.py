@@ -124,6 +124,11 @@ def next_action(listing: dict, scored: dict, valuation: dict | None) -> str:
         return "Neuzbāzties; atgādinājums pēc 3 mēnešiem, ja sludinājums vēl aktīvs."
     if listing.get("seller_type") == "agent":
         return "Aģenta sludinājums — nav potenciāls pārdevējs, izlaist."
+    if listing.get("source") == "ss_com" and not listing.get("contact_allowed"):
+        prefix = {"HOT": "Zvanīt šodien", "WARM": "Zvanīt šonedēļ"}.get(scored["priority"])
+        if prefix:
+            return f"{prefix}: tālruni skaties sludinājumā ss.com (saite kartītē)."
+        return "Novērot: pārbaudīt vēlreiz, ja cena samazinās."
     if not listing.get("contact_allowed"):
         return ("Kontaktu apstrāde nav atļauta — sazināties tikai caur avota platformas oficiālo saziņas "
                 "kanālu, pēc Tava apstiprinājuma.")

@@ -5,7 +5,7 @@ the others are listed in the dashboard with the reason, so it is visible what is
 missing and why. Adding a source = one class with `fetch()` returning ListingRecords.
 
 Rules (owner + CLAUDE.md): no CAPTCHA/login/rate-limit bypassing, no scraping
-against a site's terms, no ss.com (owner decision 2026-12-06), contact data only
+against a site's terms, contact data only
 when the source allows passing it on.
 """
 import csv
@@ -180,9 +180,6 @@ def _ts(value) -> datetime:
 # ------------------------------------------------- not connected (reasons)
 
 PLANNED_SOURCES = [
-    SourceInfo("ss_com", "SS.COM", False, True,
-               "Noteikumi ierobežo lietotāju datu iegūšanu; nav API vai licences.",
-               "Nelieto — īpašnieka lēmums 2026-12-06."),
     SourceInfo("facebook", "Facebook Marketplace un grupas", False, False,
                "Meta noteikumi aizliedz automātisku datu vākšanu; Marketplace nav publiska API.",
                "Nav pieslēgts. Iespējams tikai ar paša aģenta manuāli saglabātiem ierakstiem."),
@@ -199,4 +196,5 @@ PLANNED_SOURCES = [
 
 
 def all_sources_info() -> list[SourceInfo]:
-    return [CsvExportSource.info, PacikSubmissionsSource.info, *PLANNED_SOURCES]
+    from .sscom import SsComRssSource
+    return [SsComRssSource.info, CsvExportSource.info, PacikSubmissionsSource.info, *PLANNED_SOURCES]

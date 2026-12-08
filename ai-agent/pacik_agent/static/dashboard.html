@@ -96,10 +96,11 @@ async function render(){
       const s=await api("/api/v1/sources");
       m.innerHTML=`<div class="panel"><h2>Imports</h2>
       <p class="small muted">CSV kolonnas: source, source_id, property_type, address, city, price, area, rooms, floor, land_area, land_type, condition, title, description, url, photo_url, photo_allowed, seller_type, published_at, observed_at, contact_name, contact_phone, contact_email, contact_allowed, authorized_source, is_demo. Rindas bez authorized_source=true tiek noraidītas.</p>
-      <div class="filters"><input type="file" id="csv" accept=".csv,text/csv"><button class="btn primary" id="up">Importēt CSV</button><button class="btn" id="subs">Importēt PACIK.LV pieteikumus</button></div><pre id="res" class="small"></pre></div>
+      <div class="filters"><input type="file" id="csv" accept=".csv,text/csv"><button class="btn primary" id="up">Importēt CSV</button><button class="btn" id="ss">Nolasīt ss.com tagad</button><button class="btn" id="subs">Importēt PACIK.LV pieteikumus</button></div><pre id="res" class="small"></pre></div>
       <div class="panel"><h2>Datu avoti</h2><table><tr><th>Avots</th><th>Statuss</th><th>Juridiskais pamats</th></tr>${s.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.enabled?'<span class="pos">Pieslēgts</span>':'<span class="muted">Nav pieslēgts</span>'}<div class="small muted">${esc(x.status_note)}</div></td><td class="small">${esc(x.legal_basis)}</td></tr>`).join("")}</table></div>`;
       const out=document.getElementById("res");
       document.getElementById("up").onclick=async()=>{const f=document.getElementById("csv").files[0];if(!f)return;out.textContent="Importē…";const fd=new FormData();fd.append("file",f);try{out.textContent=JSON.stringify(await api("/api/v1/import/csv",{method:"POST",body:fd}),null,2)}catch(e){out.textContent=e.message}};
+      document.getElementById("ss").onclick=async()=>{out.textContent="Nolasa ss.com… (līdz dažām minūtēm)";try{out.textContent=JSON.stringify(await api("/api/v1/import/sscom",{method:"POST"}),null,2)}catch(e){out.textContent=e.message}};
       document.getElementById("subs").onclick=async()=>{out.textContent="Importē…";try{out.textContent=JSON.stringify(await api("/api/v1/import/pacik-submissions",{method:"POST"}),null,2)}catch(e){out.textContent=e.message}};
     }else{
       const since=new Date(Date.now()-7*864e5).toISOString().slice(0,10);

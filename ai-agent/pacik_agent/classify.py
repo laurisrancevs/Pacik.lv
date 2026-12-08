@@ -17,11 +17,14 @@ OWNER_PHRASES = [
     "bez starpniekiem", "bez starpnieka", "no ipasnieka", "pardod ipasnieks", "ipasnieks pardod",
     "esmu ipasnieks", "aģentus ludzu netraucet", "agentus ludzu netraucet", "bez agentiem",
     "agentiem nezvanit", "starpniekus ludzu netraucet", "privatpersona",
+    "собственник", "от собственника", "без посредников", "агентам не беспокоить", "хозяин продает",
 ]
 AGENT_PHRASES = [
     "agentura", "nekustamo ipasumu kompanija", "starpniecibas", "komisijas maksa", "komisija",
     "musu birojs", "musu kompanija", "objekta nr", "objekta numurs", "piedavajam", "ekskluzivi",
     "real estate", "realty", " sia ", "brokeris", "nekustama ipasuma aģents", "nekustama ipasuma agents",
+    "attistitajs", "attistitaja", "no attistitaja", "rezerve ", "jaunais projekts",
+    "агентство", "наша компания", "предлагаем", "застройщик", "эксклюзив",
 ]
 URGENCY_PHRASES = [
     "steidzami", "steidzama", "atri pardod", "atra pardosana", "jaapardod", "japardod",

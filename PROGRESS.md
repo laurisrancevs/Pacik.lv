@@ -66,6 +66,16 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - Clients (outcome "signed") are kept. If Firestore cannot be read, nothing is deleted.
 - Tests: 36 passed.
 
+### SS.COM connector 2026-12-08
+
+- The owner reversed the 12-06 decision: the agent must analyse ss.com.
+- Checked: the rules (in force 11.07.2026) forbid obtaining user data, but say nothing on reading listings. robots.txt allows listing pages and the RSS feeds.
+- Built `pacik_agent/sscom.py`. It reads listing facts from 8 RSS feeds and collects no phones, names or photos. It also tries the street type when matching addresses to VZD, and throttles valuation calls.
+- Fixed "225,000" price parsing.
+- Tests: 41 passed.
+- Live check from the office PC: 160 listings parsed, none missing price, area or address. Seller type was recognised for 23 of 160 (RSS has only the opening words).
+- **From Cloud Run, ss.com times out on every feed.** It blocks data-centre traffic. The hourly job `pacik-agent-sscom` is created but paused. We do not route around the block. Owner decision needed on the access route.
+
 ### Not done / open
 
 - The PACIK.LV import runs only on demand (button or API), not on a schedule.

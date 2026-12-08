@@ -19,6 +19,7 @@ from . import __version__
 from . import retention
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
+from .sscom import SsComRssSource
 from .service import AgentService
 from .storage_sync import open_store, persist
 from .valuation import PacikValuationClient
@@ -158,7 +159,7 @@ def rescore(value: bool = False, actor: str = Depends(require_token)):
 
 def verify_scheduler(request: Request):
     """Only the configured Cloud Scheduler service account may call /internal/* (Google-signed OIDC)."""
-    invoker = os.environ.get("RETENTION_INVOKER")
+    invoker = os.environ.get("SCHEDULER_INVOKER") or os.environ.get("RETENTION_INVOKER")
     service_url = os.environ.get("SERVICE_URL", "").rstrip("/")
     if not invoker or not service_url:
         raise HTTPException(404, "Not Found")
@@ -183,3 +184,23 @@ def run_retention(request: Request, dry_run: bool = False):
     if not dry_run and report["deleted"]:
         persist(service().store)
     return report
+
+
+def _import_sscom() -> dict:
+    stats = service().run_import(SsComRssSource())
+    persist(service().store)
+    return stats
+
+
+@app.post("/api/v1/import/sscom")
+def import_sscom(actor: str = Depends(require_token)):
+    return _import_sscom()
+
+
+@app.post("/internal/import/sscom", include_in_schema=False)
+def scheduled_import_sscom(request: Request):
+    verify_scheduler(request)
+    stats = _import_sscom()
+    logging.getLogger("pacik_agent").info("ss.com import: %s",
+                                          {k: v for k, v in stats.items() if not isinstance(v, list)})
+    return stats

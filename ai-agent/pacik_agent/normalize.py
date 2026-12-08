@@ -37,7 +37,9 @@ def parse_number(value) -> float | None:
     text = re.sub(r"[^\d,.\-]", "", str(value).replace(" ", " ").replace(" ", ""))
     if not text:
         return None
-    if "," in text and "." not in text:
+    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", text):
+        text = text.replace(",", "")  # "225,000" / "1,433.50": thousands separators
+    elif "," in text and "." not in text:
         text = text.replace(",", ".")
     else:
         text = text.replace(",", "")
