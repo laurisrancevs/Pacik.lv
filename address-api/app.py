@@ -481,6 +481,33 @@ def pacik_share_image():
 # --------------------------------------------------
 # HOME
 # --------------------------------------------------
+def short_restriction(name: str) -> str:
+    """VZD encumbrance names are long legal texts; the result page shows a short phrase."""
+    text = (name or "").casefold()
+    zone = "aizsargjosl" in text or "aizsardzības zon" in text
+    if "unesco" in text:
+        return "UNESCO pasaules mantojuma " + ("aizsardzības zonā" if zone else "objekts")
+    if "kultūras pieminek" in text:
+        return "Kultūras pieminekļa aizsardzības zonā" if zone else "Kultūras piemineklis"
+    if "applūst" in text or "plūdu" in text:
+        return "Applūstošā teritorijā"
+    if "servitūt" in text:
+        return "Zemei noteikts servitūts (piemēram, ceļa)"
+    if "kilovolt" in text or "augstspiediena" in text:
+        return "Augstsprieguma līnijas vai cauruļvada aizsargjoslā"
+    if "dzelzceļ" in text:
+        return "Dzelzceļa aizsargjoslā"
+    if "aerodrom" in text or "lidlauk" in text:
+        return "Lidlauka aizsargjoslā"
+    if "liegum" in text or "meža aizsargjosl" in text:
+        return "Dabas aizsardzības teritorijā"
+    if "ūdensobjekt" in text or "krasta kāp" in text:
+        return "Ūdens vai krasta aizsargjoslā"
+    if "piesārņot" in text:
+        return "Piesārņotas vietas tuvumā"
+    return name[:1].upper() + name[1:90]
+
+
 def public_profile(varis_code, kind: str, area=None, land_area=None) -> dict | None:
     """Building / flat / land facts from VZD cadastre for the result page, or None.
 
@@ -508,12 +535,12 @@ def public_profile(varis_code, kind: str, area=None, land_area=None) -> dict | N
     cv = p.get("cadastral_value")
     if cv:
         out["cadastral_value"] = {"value": cv["value"], "of": cv["of"], "date": cv["date"]}
-    notes = list(dict.fromkeys(p.get("risks") or []))[:4]
+    notes = list(dict.fromkeys(short_restriction(r) for r in p.get("risks") or []))[:4]
     if kind == "house" and b.get("area") and area and abs(float(area) - b["area"]) / b["area"] > 0.15:
-        notes.append(f"Norādītā mājas platība {float(area):g} m², kadastrā {b['area']:g} m²")
+        notes.append(f"Norādītā mājas platība {float(area):g} m², kadastrā {b['area']:g} m²".replace(".", ","))
     if kind in ("house", "land") and parcel.get("area") and land_area and \
             abs(float(land_area) - parcel["area"]) / parcel["area"] > 0.10:
-        notes.append(f"Norādītā zemes platība {float(land_area):g} m², kadastrā {parcel['area']:g} m²")
+        notes.append(f"Norādītā zemes platība {float(land_area):g} m², kadastrā {parcel['area']:g} m²".replace(".", ","))
     out["notes"] = notes
     return out if len(out) > 2 else None
 

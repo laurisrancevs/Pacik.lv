@@ -201,7 +201,8 @@ def test_house_valuation_shows_register_facts(client, models, monkeypatch, tmp_p
     assert prof["building"] == {"year": 2006, "floors": 2, "area": 180.0, "walls": "Gāzbetona bloki", "flats": 1}
     assert prof["parcel"] == {"area": 1500.0, "purpose": "Individuālo dzīvojamo māju apbūve"}
     assert prof["cadastral_value"]["value"] == 110000
-    assert "applūstošās teritorijas robeža" in prof["notes"]
+    assert "Applūstošā teritorijā" in prof["notes"]
+    assert pacik.short_restriction("teritorija ap kultūras pieminekli, kas atbilstoši UNESCO Konvencijai ... aizsargjoslas") == "UNESCO pasaules mantojuma aizsardzības zonā"
     assert any("kadastrā 180 m²" in n for n in prof["notes"]) and any("kadastrā 1500 m²" in n for n in prof["notes"])
     assert "_varis_code" not in body
 
