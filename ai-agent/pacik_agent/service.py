@@ -144,6 +144,9 @@ class AgentService:
             "seller_type": listing["seller_type"],
             "seller_confidence": listing["seller_confidence"],
             "seller_evidence": json.loads(listing["seller_evidence"] or "[]"),
+            "seller_class": listing["seller_class"],
+            "seller_reasons": json.loads(listing["seller_reasons"] or "[]"),
+            "seller_class_manual": bool(listing["seller_class_manual"]),
             "declared_intent": listing["declared_intent"],
             "contact": ({"name": listing["contact_name"], "phone": listing["contact_phone"],
                          "email": listing["contact_email"]} if show_contact else None),
@@ -182,7 +185,7 @@ class AgentService:
               include_agents: bool = False, only_price_drops: bool = False, source: str | None = None,
               since: str | None = None, status: str = "active", callable_only: bool = False,
               max_segment: int | None = None, detected_since: str | None = None, seller: str | None = None,
-              order: str = "score") -> list[dict]:
+              order: str = "score", seller_class: str | None = None) -> list[dict]:
         """callable_only: leave out adverts whose seller asks agents not to call, and ignored leads.
 
         max_segment: owner's priority tiers 1..n (segments.py); detected_since: UTC ISO time;
@@ -213,6 +216,9 @@ class AgentService:
         if seller:
             sql.append("AND COALESCE(l.seller_type,'unknown')=?")
             params.append(seller)
+        if seller_class:
+            sql.append("AND l.seller_class=?")
+            params.append(seller_class)
         if callable_only:
             sql.append("AND COALESCE(l.contact_outcome,'') NOT IN ('ignored','signed','has_agent','not_interested') "
                        "AND l.id NOT IN (SELECT listing_id FROM listing_pages WHERE do_not_contact=1)")
@@ -224,7 +230,8 @@ class AgentService:
                        "HAVING MAX(price) > (SELECT price FROM listings WHERE id=listing_id))")
         # One card per property: the best-scored listing represents the duplicates.
         sql.append("ORDER BY l.detected_at DESC, l.id DESC" if order == "newest"
-                   else "ORDER BY COALESCE(l.score,0) DESC, COALESCE(l.segment,5), l.last_seen DESC")
+                   else "ORDER BY COALESCE(l.score,0) DESC, CASE l.seller_class WHEN 'OWNER_CONFIRMED' THEN 0 "
+                        "WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, COALESCE(l.segment,5), l.last_seen DESC")
         cards, seen_props = [], set()
         for row in self.store.query(" ".join(sql), params):
             card = self.card(row["id"])
@@ -271,14 +278,14 @@ class AgentService:
 
     def _log_outcome(self, listing_id: int, outcome: str, actor: str):
         """Snapshot of what the agent knew when the call happened: the material for learning."""
-        listing = self.store.one("SELECT source, score, score_json, seller_type FROM listings WHERE id=?",
+        listing = self.store.one("SELECT source, score, score_json, seller_type, seller_class FROM listings WHERE id=?",
                                  (listing_id,))
         scored = json.loads(listing["score_json"]) if listing["score_json"] else {}
         analysis = self._latest_ai(listing_id, "listing") or {}
         strategy = self._latest_ai(listing_id, "strategy") or {}
         features = {
             "source": listing["source"], "score": listing["score"], "model": scored.get("model"),
-            "seller_type": listing["seller_type"],
+            "seller_type": listing["seller_type"], "seller_class": listing["seller_class"],
             "criteria": {k: v.get("fraction") for k, v in (scored.get("criteria") or {}).items()},
             "photo_issue_codes": (analysis.get("photo_quality") or {}).get("issue_codes") or [],
             "photo_score": (analysis.get("photo_quality") or {}).get("score"),

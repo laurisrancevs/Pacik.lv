@@ -207,6 +207,10 @@ def reclassify_seller(store: Store, tenant_id: str, listing_id: int):
         phone_count = store.one(
             "SELECT COUNT(DISTINCT property_id) AS n FROM listings WHERE tenant_id=? AND contact_phone=? "
             "AND status='active'", (tenant_id, row["contact_phone"]))["n"]
+    if row["source"] == "ss_com":  # page signals, agencies, text and AI together (sellers.py)
+        from . import sellers
+        sellers.apply(store, tenant_id, listing_id)
+        return
     if row["source"] == "pacik_submissions":
         result = {"seller_type": "owner", "confidence": 0.9,
                   "evidence": ["Īpašnieks pats aizpildīja PACIK.LV vērtējumu"]}

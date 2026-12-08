@@ -21,7 +21,7 @@ ENDPOINT = os.environ.get("AGENT_AI_ENDPOINT", "https://aiplatform.eu.rep.google
 LOCATION = os.environ.get("AGENT_AI_LOCATION", "eu")
 MODEL_ANALYSIS = os.environ.get("AGENT_AI_MODEL_ANALYSIS", "gemini-3.5-flash-lite")
 MODEL_STRATEGY = os.environ.get("AGENT_AI_MODEL_STRATEGY", "gemini-3.8-flash")
-PROMPT_VERSION = "2026-12-08.1"
+PROMPT_VERSION = "2026-12-08.2"
 
 # USD per 1M tokens (input, output incl. reasoning), non-global endpoint.
 PRICES = {
@@ -79,6 +79,8 @@ ANALYSIS_SCHEMA = {
             "looks_like": {"type": "STRING", "enum": ["owner", "agent", "developer", "unclear"]},
             "evidence": {"type": "ARRAY", "items": {"type": "STRING"}},
         }, "required": ["looks_like", "evidence"]},
+        "agency_watermark": {"type": "STRING", "nullable": True,
+                             "description": "agency name/logo visible as a watermark or sign on the photos, else null"},
         "motivation_quotes": {"type": "ARRAY", "items": {"type": "STRING"}},
         "no_agents_requested": {"type": "BOOLEAN"},
         "no_agents_quote": {"type": "STRING"},
@@ -104,6 +106,9 @@ Noteikumi:
   no_agents_quote = precīzs citāts.
 - seller.looks_like: "agent", ja ir aģentūras pazīmes (objekta nr., "piedāvājam", aģentūras nosaukums, komisija);
   "owner", ja pārdevējs raksta pirmajā personā kā īpašnieks; citādi "unclear". evidence — īsi citāti.
+  Sludinājumu portāla nosaukums (City24, ss.com) pats par sevi nav aģentūras pazīme.
+- agency_watermark: ja fotogrāfijās redzama nekustamo īpašumu aģentūras ūdenszīme, logotips vai uzraksts,
+  ieraksti tā nosaukumu (piem. "MANOR&CO"); ja nav — null. Neizdomā.
 - photo_quality.score: 0–100, kur 100 = profesionāla prezentācija (gaišas, asas, sakārtotas telpas, visas galvenās
   telpas, ārskats, plānojums). Ņem vērā fotogrāfiju skaitu (tas ir norādīts).
 - recommendations: 2–5 konkrēti ieteikumi, ko uzlabot prezentācijā.

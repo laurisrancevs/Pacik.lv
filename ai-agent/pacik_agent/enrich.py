@@ -37,6 +37,8 @@ AI_DAILY_STRATEGIES = int(os.environ.get("AGENT_AI_DAILY_STRATEGIES", "25"))
 AI_MONTHLY_USD = float(os.environ.get("AGENT_AI_MONTHLY_USD", "25"))
 STRATEGY_MIN_SCORE = int(os.environ.get("AGENT_STRATEGY_MIN_SCORE", "50"))  # = the call-list threshold
 # AI only where it pays: the owner's priority segments 1-4, elsewhere only adverts that look like the owner's.
+# Pages read before the agency filter (ss.com company block) existed are read once more.
+FILTER_SINCE = "2026-12-08T11:00:00+00:00"
 AI_MAX_SEGMENT = int(os.environ.get("AGENT_AI_MAX_SEGMENT", "4"))
 AGENT_CONFIDENCE_SKIP = 0.6  # adverts this surely from agents are not analysed
 
@@ -73,6 +75,14 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
             "AND NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.listing_id=l.id AND a.tenant_id=l.tenant_id "
             "AND a.kind='listing') ORDER BY p.fetched_at DESC LIMIT ?",
             (tenant, since, AGENT_CONFIDENCE_SKIP, limit - len(items)))]
+    if len(items) < limit:  # read before the agency filter existed: read again for the company check
+        have = {i["listing_id"] for i in items}
+        items += [{"listing_id": r["id"], "url": r["url"], "reason": "seller_check"} for r in store.query(
+            "SELECT l.id, l.url FROM listings l JOIN listing_pages p ON p.listing_id=l.id "
+            "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.page_status='ok' "
+            "AND p.seller_signals_json IS NULL AND l.seller_class_manual=0 AND p.fetched_at<? "
+            "ORDER BY COALESCE(l.segment,5), l.first_seen DESC LIMIT ?", (tenant, FILTER_SINCE, limit - len(items)))
+            if r["id"] not in have]
     if len(items) < limit:
         for r in store.query(
                 "SELECT l.id, l.url, l.first_seen, p.fetched_at FROM listings l JOIN listing_pages p "
@@ -151,6 +161,8 @@ def ingest_page(svc: AgentService, listing_id: int, url: str, page_html: str, to
             "photo_urls_json": json.dumps(parsed["photos"]), "photo_count": len(parsed["photos"]),
             "desc_hash": desc_hash, "photos_hash": photos_hash,
             "text_json": json.dumps(text_rules, ensure_ascii=False),
+            "seller_signals_json": json.dumps(parsed["seller_signals"], ensure_ascii=False)
+            if parsed.get("seller_signals") is not None else (previous or {}).get("seller_signals_json"),
             "do_not_contact": int(bool(no_agents)), "do_not_contact_reason": no_agents})
 
     # The page is a fresh observation of the same advert: price history, property gaps, seller type.
@@ -163,6 +175,8 @@ def ingest_page(svc: AgentService, listing_id: int, url: str, page_html: str, to
     pipeline.ingest(store, tenant, record, today)
     from . import segments
     segments.assign(store, tenant, [listing_id])  # the full text may name Skanste, a new build, …
+    from . import sellers
+    sellers.apply(store, tenant, listing_id)  # ss.com company block + text: owner or agency
     svc.rescore([listing_id], value=True, today=today)
     return {"status": "ok", "changes": changes, "do_not_contact": bool(no_agents),
             "photos_wanted": photos_wanted(svc, listing_id, today)}
@@ -309,6 +323,8 @@ def analyse(svc: AgentService, listing_id: int, photos: list[dict], client, toda
         with store.tx() as conn:
             conn.execute("UPDATE listing_pages SET do_not_contact=1, do_not_contact_reason=? WHERE listing_id=?",
                          (f"AI: {result.get('no_agents_quote') or 'lūdz aģentiem nezvanīt'}"[:200], listing_id))
+    from . import sellers
+    sellers.apply(store, svc.tenant, listing_id)  # photo watermarks and AI reading of the text
     svc.rescore([listing_id], value=False, today=today)
     out = {"status": "ok", "listing_id": listing_id, "usd": usd, "tokens": [t_in, t_out]}
     card = svc.card(listing_id, today)
@@ -332,6 +348,10 @@ def _clean_analysis(result: dict, page: dict) -> dict:
     quote = result.get("no_agents_quote") or ""
     if result.get("no_agents_requested") and quote and classify._norm(quote).strip() not in text:
         result["no_agents_requested"] = False  # a claim not backed by the text is ignored
+    from .sellers import PORTALS
+    mark = str(result.get("agency_watermark") or "").strip()
+    if not mark or mark.casefold() in {"null", "none", "nav", "-"} or any(p in mark.casefold() for p in PORTALS):
+        result["agency_watermark"] = None  # a portal's own watermark (ss.com) is not an agency
     return result
 
 

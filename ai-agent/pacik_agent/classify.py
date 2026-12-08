@@ -16,7 +16,8 @@ from .normalize import strip_accents
 OWNER_PHRASES = [
     "bez starpniekiem", "bez starpnieka", "no ipasnieka", "pardod ipasnieks", "ipasnieks pardod",
     "esmu ipasnieks", "aģentus ludzu netraucet", "agentus ludzu netraucet", "bez agentiem",
-    "agentiem nezvanit", "starpniekus ludzu netraucet", "privatpersona",
+    "agentiem nezvanit", "starpniekus ludzu netraucet", "privatpersona", "bez komisijas",
+    "bez starpniecibas", "makleriem nezvanit", "makleri ludzu netraucet", "makleriem ludzu nezvanit",
     "собственник", "от собственника", "без посредников", "агентам не беспокоить", "хозяин продает",
 ]
 AGENT_PHRASES = [

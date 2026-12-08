@@ -1,11 +1,15 @@
 """Parse one ss.com listing page (HTML read by the owner's PC).
 
 Taken: the advert text, the parameter table, the price, the date, the view counter
-and the photo links (800 px versions). Not taken: anything from the contact block
-(phone, e-mail, "all adverts with this phone"); ss.com rules 6.2.1 / 7.5 forbid
-obtaining user data, and the agent opens the advert himself to see the phone.
+and the photo links (800 px versions). Not taken: personal data from the contact block
+(phone, e-mail, the contact person's name and photo); ss.com rules 6.2.1 / 7.5 forbid
+obtaining user data, and the agent opens the advert himself to see the phone. The only
+thing taken from that block is whether ss.com shows a *company* there (row
+"Uzņēmums:", company logo, website, PDF catalogue) and the company's name: the PC
+reduces the block to these yes/no signals before the page leaves the computer.
 """
 import html
+import json
 import re
 
 from .normalize import parse_int, parse_number
@@ -54,6 +58,24 @@ def deal_type(page: str) -> str | None:
     return match.group(1) if match else None
 
 
+SIGNAL_KEYS = {"company", "company_logo", "website", "pdf", "profile_photo"}
+
+
+def seller_signals(page: str) -> dict | None:
+    """The yes/no company signs the owner's PC read from ss.com's contact block before removing it."""
+    match = re.search(r'<div id="pacik-seller-signals" data-signals="([^"]*)"', page)
+    if not match:
+        return None
+    try:
+        raw = json.loads(html.unescape(match.group(1)))
+    except ValueError:
+        return None
+    out = {k: bool(raw.get(k)) for k in SIGNAL_KEYS}
+    name = re.sub(r"\s+", " ", str(raw.get("company_name") or "")).strip()[:80]
+    out["company_name"] = redact(name) if name else None
+    return out
+
+
 def parse_page(page: str) -> dict:
     if is_removed(page):
         return {"status": "removed"}
@@ -88,6 +110,7 @@ def parse_page(page: str) -> dict:
             photos.append(url)
     return {
         "status": "ok",
+        "seller_signals": seller_signals(page),
         "description": description,
         "options": options,
         "price": price,

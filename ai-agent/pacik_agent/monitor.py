@@ -82,6 +82,9 @@ def stats(store, tenant: str, now: datetime | None = None) -> dict:
     sellers = {r["s"]: r["n"] for r in store.query(
         "SELECT COALESCE(seller_type,'unknown') s, COUNT(*) n FROM listings WHERE tenant_id=? AND source='ss_com' "
         "AND detected_at>=? GROUP BY 1", (tenant, since))}
+    classes = {r["c"]: r["n"] for r in store.query(
+        "SELECT COALESCE(seller_class,'UNKNOWN') c, COUNT(*) n FROM listings WHERE tenant_id=? AND source='ss_com' "
+        "AND detected_at>=? GROUP BY 1", (tenant, since))}
     ai = q("SELECT COUNT(*) n, COALESCE(SUM(cost_usd),0) usd FROM ai_analyses WHERE tenant_id=? AND created_at>=?",
            (tenant, since))
     alerts = q("SELECT COUNT(*) n FROM alerts_sent WHERE tenant_id=? AND delivered=1 AND at>=?",
@@ -92,7 +95,7 @@ def stats(store, tenant: str, now: datetime | None = None) -> dict:
     gaps = [g for g in get_setting(store, tenant, "feed_gaps") or [] if g["at"] >= since]
     last = last_read(store, tenant)
     return {"since": since, "new_by_segment": by_segment, "new_total": sum(by_segment.values()),
-            "sellers": sellers, "ai_calls": ai["n"], "ai_usd": round(ai["usd"], 4), "alerts": alerts["n"],
+            "sellers": sellers, "seller_classes": classes, "ai_calls": ai["n"], "ai_usd": round(ai["usd"], 4), "alerts": alerts["n"],
             "feed_runs": runs["n"], "pages_read": pages["n"], "gaps": len(gaps),
             "last_read": last.isoformat(timespec="seconds") if last else None,
             "minutes_since_read": int((now - last).total_seconds() // 60) if last else None,

@@ -22,6 +22,7 @@ HELP = (
     "/majas — jaunākās mājas Rīgā un Pierīgā\n/hot — perspektīvākie klienti\n"
     "/owners — iespējamie īpašnieku sludinājumi\n/pricecuts — samazināta cena\n"
     "/badphotos — vājas fotogrāfijas\n/today — šodienas sludinājumi\n"
+    "/parbaude — iespējamie mākleri (pārbaudes saraksts)\n"
     "/stats — monitoringa statistika\n/status — sistēmas statuss\n"
     "/pause — apturēt paziņojumus\n/resume — atjaunot paziņojumus"
 )
@@ -65,14 +66,16 @@ def _bad_photos(svc: AgentService) -> list[dict]:
 def stats_text(svc: AgentService) -> str:
     s = monitor.stats(svc.store, svc.tenant)
     seg = s["new_by_segment"]
-    sellers = s["sellers"]
+    k = s["seller_classes"]
     return (
         "📊 <b>Monitorings šodien</b>\n"
         f"Jauni ss.com sludinājumi: <b>{s['new_total']}</b>\n"
         f"• Rīgas centrs (dzīvokļi): {seg.get(1, 0)}\n• Mājas Rīgā: {seg.get(2, 0)}\n"
         f"• Mājas Pierīgā: {seg.get(3, 0)}\n• Jūrmala / rindu mājas / jaunbūves: {seg.get(4, 0)}\n"
         f"• Citi: {seg.get(5, 0)}\n"
-        f"Pārdevēji: 👤 {sellers.get('owner', 0)} · 🏢 {sellers.get('agent', 0)} · ❔ {sellers.get('unknown', 0)}\n"
+        f"Pārdevēji: 👤 apstiprināti {k.get('OWNER_CONFIRMED', 0)}, iespējami {k.get('OWNER_LIKELY', 0)} · "
+        f"🏢 izslēgti {k.get('AGENT_CONFIRMED', 0)}, pārbaudei {k.get('AGENT_LIKELY', 0)} · "
+        f"❔ {k.get('UNKNOWN', 0)}\n"
         f"Plūsmu nolasījumi: {s['feed_runs']} · lapas: {s['pages_read']} · iespējami izlaidumi: {s['gaps']}\n"
         f"AI analīzes: {s['ai_calls']} ({s['ai_usd']:.2f} USD) · paziņojumi: {s['alerts']}")
 
@@ -102,14 +105,14 @@ def handle(svc: AgentService, text: str) -> list[str]:
         return [HELP]
     if command == "/new":
         return _list("🆕 <b>Jaunākie sludinājumi (24 h)</b>",
-                     leads(source="ss_com", include_agents=True, detected_since=_ago(24), order="newest", limit=LIST),
+                     leads(source="ss_com", detected_since=_ago(24), order="newest", limit=LIST),
                      "Pēdējās 24 h jaunu nav.")
     if command == "/centrs":
-        cards = leads(source="ss_com", include_agents=True, max_segment=1, property_type="apartment",
+        cards = leads(source="ss_com", max_segment=1, property_type="apartment",
                       detected_since=_ago(72), order="newest", limit=LIST)
         return _list("🏙 <b>Jaunākie dzīvokļi Rīgas centrā (3 dienas)</b>", cards, "Jaunu nav.")
     if command == "/majas":
-        cards = [c for c in leads(source="ss_com", include_agents=True, max_segment=3, property_type="house",
+        cards = [c for c in leads(source="ss_com", max_segment=3, property_type="house",
                                   detected_since=_ago(72), order="newest", limit=LIST * 2)
                  if c.get("segment") in (2, 3)]
         return _list("🏡 <b>Jaunākās mājas Rīgā un Pierīgā (3 dienas)</b>", cards, "Jaunu nav.")
@@ -128,9 +131,19 @@ def handle(svc: AgentService, text: str) -> list[str]:
         return _list("📷 <b>Vājas fotogrāfijas (foto < 50/100)</b>", _bad_photos(svc),
                      "Vēl nav analizētu sludinājumu ar vājām fotogrāfijām.")
     if command == "/today":
-        cards = leads(source="ss_com", include_agents=True, detected_since=_riga_midnight_utc(),
+        cards = leads(source="ss_com", detected_since=_riga_midnight_utc(),
                       order="newest", limit=40)
         return _list("📅 <b>Šodienas sludinājumi</b>", cards, "Šodien vēl nav.")
+    if command in ("/parbaude", "/check"):
+        cards = leads(source="ss_com", include_agents=True, seller_class="AGENT_LIKELY", order="newest", limit=LIST)
+        lines = []
+        for c in cards:
+            why = (c.get("seller_reasons") or [""])[0]
+            lines.append(f"🏢? {_line(c)}\n    <i>{why}</i>")
+        if not lines:
+            return ["🔎 <b>Iespējamie mākleri</b>\nPārbaudes sarakstā nav neviena."]
+        return _pack(["🔎 <b>Iespējamie mākleri — pārbaudi (" + str(len(cards)) + ")</b>\n" + "\n".join(lines)
+                      + "\n<i>Ja kāds ir īpašnieks, atzīmē to panelī — aģents mācīsies.</i>"])
     if command == "/stats":
         return [stats_text(svc)]
     if command == "/status":

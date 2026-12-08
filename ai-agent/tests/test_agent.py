@@ -1104,47 +1104,71 @@ def test_rss_item_gives_photo_time_and_segment(svc):
     assert row["segment"] == 1 and row["detected_at"] and row["photo_url"].endswith(".800.jpg")
 
 
-def _new_centre_flat(svc, sid="zz1", agent=False):
+def _new_centre_flat(svc, sid="zz1", agent=False, page=True, text="Pārdodu savu dzīvokli"):
+    from datetime import timezone as _tz
+    from pacik_agent import sellers
     r = pipeline.ingest(svc.store, "default", rec(
         source="ss_com", source_id=f"real-estate/flats/riga/centre/{sid}", price=120_000, area=55,
         address=f"Testa iela {len(sid)}{sid[-1]}, Rīga",
         url=f"https://www.ss.com/msg/lv/real-estate/flats/riga/centre/{sid}.html",
         photo_url="https://i.ss.com/gallery/8/1/2/999.800.jpg", photo_allowed=True,
-        description="Aģentūra piedāvā" if agent else "Pārdodu savu dzīvokli", observed_at=date.today()))
-    if agent:
+        description=text, observed_at=date.today()))
+    lid = r["listing_id"]
+    if page:  # the PC read the page: ss.com's contact block with or without a company
+        signals = {"company": agent, "company_name": "MANOR&CO" if agent else None, "company_logo": agent,
+                   "website": False, "pdf": False, "profile_photo": False}
+        now = datetime.now(_tz.utc).isoformat(timespec="seconds")
         with svc.store.tx() as conn:
-            conn.execute("UPDATE listings SET seller_type='agent', seller_confidence=0.9 WHERE id=?",
-                         (r["listing_id"],))
-    svc.rescore([r["listing_id"]], value=False)
-    return r["listing_id"]
+            conn.execute("INSERT INTO listing_pages (listing_id, first_fetched_at, fetched_at, page_status, "
+                         "description, seller_signals_json) VALUES (?,?,?, 'ok', ?, ?)",
+                         (lid, now, now, text, _json.dumps(signals)))
+        sellers.apply(svc.store, "default", lid)
+    svc.rescore([lid], value=False)
+    return lid
 
 
 def test_two_stage_alert_with_photo_then_reply(svc):
     _pacik_sell_soon(svc, "seed", 33)
     alerts.notify(svc, None, None, now=DAY)  # first run marks only
     lid = _new_centre_flat(svc)
-    agent_lid = _new_centre_flat(svc, "zz2", agent=True)
+    _new_centre_flat(svc, "zz2", agent=True)  # MANOR&CO logo in ss.com contacts: never announced
+    waiting = _new_centre_flat(svc, "zz3", page=False)  # page not read yet: wait for the company check
     bot = _AlertBot()
-    now = datetime.now(RIGA).replace(hour=12)
+    now = datetime.now(RIGA)  # real time: the 10-minute seller wait is checked
     first = alerts.notify(svc, bot, 1, now=now)
-    assert first["sent"] == 2 and len(bot.photos) == 2
-    texts = "\n".join(bot.sent)
-    assert "Jauns · Rīgas centrs" in texts and "Mākleris / aģentūra" in texts and "provizorisks" in texts
-    assert sorted(bot.silent) == [False, True]  # the agency advert comes without sound
+    assert first["sent"] == 1 and len(bot.photos) == 1, bot.sent
+    assert "Jauns · Rīgas centrs" in bot.sent[0] and "Iespējams īpašnieks" in bot.sent[0]
+    assert "provizorisks" in bot.sent[0] and "MANOR" not in "\n".join(bot.sent)
+    assert svc.card(waiting)["seller_class"] == "UNKNOWN"
     stage1_id = {r["listing_id"]: r["message_id"] for r in svc.store.query(
         "SELECT listing_id, message_id FROM alerts_sent WHERE kind='new'")}
-    assert alerts.notify(svc, bot, 1, now=now)["new"] == 0  # agency: no follow-up; lid: analysis not ready
-    assert agent_lid in stage1_id
-    # lid gets its page and AI analysis -> stage 2 as a reply with buttons
-    with svc.store.tx() as conn:
-        conn.execute("INSERT INTO listing_pages (listing_id, first_fetched_at, fetched_at, page_status) "
-                     "VALUES (?,?,?, 'ok')", (lid, "2026-12-08T10:00:00+00:00", "2026-12-08T10:00:00+00:00"))
+    assert alerts.notify(svc, bot, 1, now=now)["new"] == 0  # lid: analysis not ready yet
     enrich._store_ai(svc, lid, "listing", "k", "m", "ok",
                      {"photo_quality": {"score": 20, "issues": ["Tumšas bildes"]},
                       "text_quality": {"score": 30, "issues": []}}, 1, 1, 0.001)
     assert alerts.notify(svc, bot, 1, now=now)["sent"] == 1
     assert bot.replies[-1] == stage1_id[lid] and bot.buttons[-1] and "Tumšas bildes" in bot.sent[-1]
     assert alerts.notify(svc, bot, 1, now=now)["new"] == 0  # never twice
+    # 15 minutes later the unread one goes out with a warning
+    later = now + __import__("datetime").timedelta(minutes=15)
+    with svc.store.tx() as conn:
+        conn.execute("UPDATE listings SET detected_at=? WHERE id=?",
+                     ((datetime.now(timezone.utc) - __import__("datetime").timedelta(minutes=15)).isoformat(timespec="seconds"), waiting))
+    alerts.notify(svc, bot, 1, now=later)
+    assert any("Pārdevējs nav noteikts" in t and "Jauns" in t for t in bot.sent[-3:]), [t[:80] for t in bot.sent]
+
+
+def test_announced_then_agency_gets_correction(svc):
+    from pacik_agent import sellers
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)
+    lid = _new_centre_flat(svc)
+    bot = _AlertBot()
+    now = datetime.now(RIGA).replace(hour=12)
+    alerts.notify(svc, bot, 1, now=now)
+    sellers.set_manual(svc.store, "default", lid, "AGENT_CONFIRMED", "tests")
+    assert alerts.notify(svc, bot, 1, now=now)["sent"] == 1
+    assert "Labojums" in bot.sent[-1] and bot.silent[-1] is True and bot.replies[-1]
 
 
 def test_photo_failure_falls_back_to_text_and_pause(svc):
@@ -1160,10 +1184,62 @@ def test_photo_failure_falls_back_to_text_and_pause(svc):
     assert len(bot.sent) == 1 and not bot.photos and "Jauns" in bot.sent[0]
 
 
+def test_seller_classes_from_page_text_and_photos():
+    from pacik_agent import sellers
+    names = sellers.agency_names.__wrapped__() if hasattr(sellers.agency_names, "__wrapped__") else \
+        sorted(sellers.KNOWN_AGENCIES, key=len, reverse=True)
+    none = {"company": False, "company_logo": False, "website": False, "pdf": False, "profile_photo": False}
+    d = sellers.decide
+    assert d(none | {"company": True, "company_name": "SIA Jauna Aģentūra"}, "Pārdod dzīvokli", None, names,
+             True)[0] == "AGENT_CONFIRMED"
+    assert d(none | {"company_logo": True}, "", None, names, True)[0] == "AGENT_CONFIRMED"
+    assert d(none, "Piedāvājam ekskluzīvi. MANOR&CO", None, names, True)[0] == "AGENT_CONFIRMED"
+    assert d(none, "Skaists dzīvoklis", {"agency_watermark": "Latio"}, names, True)[0] == "AGENT_CONFIRMED"
+    assert d(none | {"website": True}, "Skaists dzīvoklis", None, names, True)[0] == "AGENT_LIKELY"
+    assert d(none, "Piedāvājam dzīvokli, komisija 3%", None, names, True)[0] == "AGENT_LIKELY"
+    assert d(none, "Pārdod īpašnieks, bez starpniekiem", None, names, True)[0] == "OWNER_CONFIRMED"
+    assert d(none, "Skaists dzīvoklis", None, names, True)[0] == "OWNER_LIKELY"  # no logo: positive, not proof
+    assert d(None, "Skaists dzīvoklis", None, names, False)[0] == "UNKNOWN"
+    assert d(none, "Sludinājums arī City24", None, names, True)[0] == "OWNER_LIKELY"  # a portal is not a broker
+    assert d(none, "Pārdodu bez komisijas", None, names, True)[0] == "OWNER_CONFIRMED"
+    klass, reasons = d(none | {"company": True, "company_name": "ARCO"}, "", None, names, True)
+    assert reasons and "ARCO" in reasons[0]
+
+
+def test_unknown_agency_is_learned_and_spotted_in_text(svc):
+    from pacik_agent import sellers
+    sellers.learn_agency(svc.store, "default", "SIA Zilais Jumts")
+    names = sellers.agency_names(svc.store, "default")
+    assert "zilais jumts" in names
+    none = {"company": False, "company_logo": False, "website": False, "pdf": False, "profile_photo": False}
+    assert sellers.decide(none, "Zilais Jumts. Piedāvājam", None, names, True)[0] == "AGENT_CONFIRMED"
+    assert sellers.decide(none, "Zilais Jumts", None, names, True)[0] == "AGENT_LIKELY"  # name alone: check
+
+
+def test_pc_reduces_contact_block_to_company_signals():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("uploader", Path(__file__).parents[1] / "tools" / "sscom_uploader.py")
+    uploader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(uploader)
+    page = ('<div id="msg_div_msg">Teksts</div><div id="tr_cont"><table class="contacts_table"><tr>'
+            '<td class="ads_contacts_name">Tālrunis:</td><td class="ads_contacts">(+371) 29-11-*** Jānis Bērziņš.</td>'
+            '</tr><tr><td class="ads_contacts_name">WWW:</td><td><a href="/go/x.html">apskatīties</a></td></tr>'
+            '<tr><td class="ads_contacts_name">Uzņēmums:</td><td class="ads_contacts">SIA MANOR&amp;CO '
+            '<img src="https://i.ss.com/images/logo/6/1234.jpg?v=8"></td></tr></table>'
+            '<img src="https://i.ss.com/images/profile/3/1/55.th.jpg"></div>'
+            '<td class="msg_footer">Datums: 05.12.2026 09:15</td>')
+    cleaned = uploader.clean_page(page)
+    assert "Jānis" not in cleaned and "29-11" not in cleaned and "images/profile" not in cleaned
+    signals = sscom_page.seller_signals(cleaned)
+    assert signals["company"] and signals["company_logo"] and signals["website"] and signals["profile_photo"]
+    assert signals["company_name"] == "SIA MANOR&CO"
+    assert "Datums: 05.12.2026" in cleaned
+
+
 def test_commands_answer_and_never_show_contacts(svc):
     lid = _new_centre_flat(svc)
     svc.set_contact(lid, "Slepens", "20000077", "test")
-    for command in ["/new", "/centrs", "/majas", "/hot", "/owners", "/pricecuts", "/badphotos", "/today",
+    for command in ["/new", "/centrs", "/majas", "/hot", "/owners", "/pricecuts", "/badphotos", "/today", "/parbaude",
                     "/stats", "/status", "/help", "/xyz"]:
         replies = commands.handle(svc, command)
         assert replies, command

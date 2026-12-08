@@ -23,6 +23,7 @@ Standard library only. Log: %LOCALAPPDATA%\PACIK\sscom.log
 Run by hand:  python sscom_uploader.py
 """
 import base64
+import html
 import json
 import logging
 import os
@@ -99,10 +100,50 @@ def fetch_feeds(names: list[str] | None = None) -> dict[str, str]:
     return feeds
 
 
+def _contact_block(page: str) -> tuple[int, int]:
+    """Start and end of ss.com's seller block (contacts, company row, logo) — up to the advert footer."""
+    start = page.find('<div id="tr_cont"')
+    if start < 0:
+        match = re.search(r'<table[^>]*class="contacts_table"', page)
+        start = match.start() if match else -1
+    if start < 0:
+        return -1, -1
+    end = page.find('<td class="msg_footer"', start)
+    return start, (end if end > start else start)
+
+
+def seller_signals(block: str) -> dict:
+    """Company signs only: is a company shown, its name, logo, website, catalogue, a profile photo (yes/no).
+    No phone, e-mail or person's name is taken."""
+    name = ""
+    match = re.search(r"Uzņēmums:\s*</td>\s*<td[^>]*>(.*?)</td>", block, flags=re.S | re.I)
+    if match:
+        name = re.sub(r"<[^>]+>", " ", match.group(1))
+        name = re.sub(r"\(\+371\)[\s\d\-*]+|[\w.+-]+@[\w-]+\.[\w.]+|\d{6,}", " ", name)
+        name = re.sub(r"\s+", " ", html.unescape(name)).strip()[:80]
+    if not name:
+        logo = re.search(r'<img[^>]*src="https://i\.ss\.com/images/logo/[^"]*"[^>]*(?:alt|title)="([^"]{2,80})"', block)
+        name = html.unescape(logo.group(1)).strip() if logo else ""
+    return {
+        "company": "Uzņēmums:" in block,
+        "company_name": name or None,
+        "company_logo": bool(re.search(r"i\.ss\.com/images/logo/", block)),
+        "website": "WWW:" in block,
+        "pdf": "PDF:" in block or "i.ss.com/pdf/" in block,
+        "profile_photo": bool(re.search(r"i\.ss\.com/images/profile/", block)),
+    }
+
+
 def clean_page(page: str) -> str:
-    """Drop scripts, styles and the contact block before anything leaves this computer."""
+    """Drop scripts, styles and the whole seller block before anything leaves this computer.
+    In its place goes one marker with the company signs (owner's agency filter, 2026-12-08)."""
     page = re.sub(r"<script.*?</script>", "", page, flags=re.S | re.I)
     page = re.sub(r"<style.*?</style>", "", page, flags=re.S | re.I)
+    start, end = _contact_block(page)
+    if start >= 0:
+        signals = seller_signals(page[start:end])
+        marker = f'<div id="pacik-seller-signals" data-signals="{html.escape(json.dumps(signals), quote=True)}"></div>'
+        page = page[:start] + marker + page[end:]
     page = re.sub(r'<table[^>]*class="contacts_table".*?</table>', "", page, flags=re.S | re.I)
     page = re.sub(r"\(\+371\)[\s\d\-*]+", "", page)
     return page

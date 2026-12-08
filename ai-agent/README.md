@@ -357,6 +357,37 @@ No command ever shows contact data.
 
 **Limit (honest):** the cloud cannot read ss.com itself, so monitoring works only while the owner's PC is on and online. The watchdog says when it stops.
 
+## Owner or agency: seller filter (since 2026-12-08)
+
+`sellers.py` puts every ss.com advert in one class and stores the reasons (`listings.seller_class`, `seller_reasons`) so mistakes can be checked:
+
+| Class | Meaning | What happens |
+|---|---|---|
+| OWNER_CONFIRMED | writes as the owner (or asks brokers not to call), and ss.com shows no company | alerts first |
+| OWNER_LIKELY | page read, no company signs, no broker wording (a missing logo is a positive sign, not proof) | alerts |
+| UNKNOWN | page not read yet | alert with a warning, after waiting up to 10 min for the page |
+| AGENT_LIKELY | company website or PDF next to the contacts, broker wording, an agency name alone, AI says agent | no alerts; review list `/parbaude`, `GET /api/v1/sellers/review` |
+| AGENT_CONFIRMED | ss.com contact block shows **"Uzņēmums:"** or a **company logo**; or a known agency named together with broker wording; or an agency watermark on the photos (Gemini) | excluded everywhere |
+
+Evidence, strongest first:
+
+1. **ss.com contact block.** The owner's PC reads it before deleting it (`tools/sscom_uploader.py`: `seller_signals`, `clean_page`). Only yes/no signals (company, logo, WWW, PDF, profile photo) and the company name leave the PC, as a marker `<div id="pacik-seller-signals">`. Phones, e-mails, people's names and profile photos are removed with the whole block.
+2. **Known agencies.** These are `KNOWN_AGENCIES` (the owner's list and others) plus every company name ss.com shows. That way agencies unknown before are learned (settings `agency_names`). A portal's name alone (City24, ss.com, kp.lv …) is not a broker sign.
+3. **Broker and owner wording** in the text (`classify.py`).
+4. **Gemini** reads the text as owner or agent, and looks for agency watermarks and logos on the photos (`agency_watermark`, prompt 2026-12-08.2).
+
+Order of work for a new advert:
+
+1. RSS.
+2. Segment.
+3. The PC reads the page (company check, "brokers don't call").
+4. Stage-1 alert for owners and unknown.
+5. Photo/text AI.
+6. Lead Score.
+7. Stage-2 reply with the call plan.
+
+If an advert announced as owner later turns out to be an agency's, a silent correction follows. The owner can override any class: `POST /api/v1/leads/{id}/seller`; a manual class always wins. Pages read before the filter existed are read once more (`seller_check` in the work queue).
+
 ## Next (phase 2)
 
 - Gemini (Vertex AI) for text classification next to the rules, call scripts and message drafts.

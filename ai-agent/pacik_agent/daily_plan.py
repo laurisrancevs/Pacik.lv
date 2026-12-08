@@ -79,9 +79,9 @@ def build(svc: AgentService, now: datetime | None = None) -> dict:
     stale = crm.stale_leads(priority, days=3, today=today)
 
     day_ago = (now - timedelta(hours=24)).astimezone(ZoneInfo("UTC")).isoformat(timespec="seconds")
-    centre = svc.leads(source="ss_com", include_agents=True, max_segment=1, property_type="apartment",
+    centre = svc.leads(source="ss_com", max_segment=1, property_type="apartment",
                        detected_since=day_ago, order="newest", limit=30)
-    houses = [c for c in svc.leads(source="ss_com", include_agents=True, max_segment=3, property_type="house",
+    houses = [c for c in svc.leads(source="ss_com", max_segment=3, property_type="house",
                                    detected_since=day_ago, order="newest", limit=60) if c.get("segment") in (2, 3)]
     return {"date": today, "new": new, "priority": priority, "centre": centre, "houses": houses, "watch": watch, "drops": drops,
             "callbacks": callbacks, "pacik_new": pacik_new, "commission_total": commission_total,

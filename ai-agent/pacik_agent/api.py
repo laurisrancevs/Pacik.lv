@@ -38,6 +38,9 @@ def service() -> AgentService:
         valuer = None if os.environ.get("AGENT_DISABLE_VALUATION") == "1" else PacikValuationClient()
         _state["service"] = AgentService(store, valuer)
         segments.assign(store, _state["service"].tenant)  # listings stored before segments existed
+        from . import sellers
+        for row in store.query("SELECT id FROM listings WHERE source='ss_com' AND seller_class IS NULL"):
+            sellers.apply(store, _state["service"].tenant, row["id"])  # before the agency filter existed
     return _state["service"]
 
 
@@ -508,6 +511,36 @@ def scheduled_evening(request: Request):
 @app.get("/api/v1/report/evening")
 def evening_preview(actor: str = Depends(require_token)):
     return {"messages": daily_plan.evening(service())}
+
+
+@app.get("/api/v1/sellers/review")
+def sellers_review(seller_class: str = Query("AGENT_LIKELY"), limit: int = Query(100, ge=1, le=500),
+                   actor: str = Depends(require_token)):
+    """Adverts per seller class with the reasons, to check the filter's mistakes."""
+    from . import sellers
+    if seller_class not in sellers.CLASSES:
+        raise HTTPException(422, "Nezināma klase")
+    cards = service().leads(source="ss_com", include_agents=True, seller_class=seller_class, order="newest",
+                            limit=limit, status="")
+    return [{"id": c["id"], "url": c["url"], "address": c["address"], "segment": c["segment_label"],
+             "seller_class": c["seller_class"], "reasons": c["seller_reasons"]} for c in cards]
+
+
+class SellerIn(BaseModel):
+    seller_class: str = Field(pattern="^(OWNER_CONFIRMED|OWNER_LIKELY|AGENT_CONFIRMED|AGENT_LIKELY|UNKNOWN)$")
+
+
+@app.post("/api/v1/leads/{listing_id}/seller")
+def set_seller(listing_id: int, body: SellerIn, actor: str = Depends(require_token)):
+    """The agent corrects the filter: the manual class always wins."""
+    from . import sellers
+    svc = service()
+    _card_or_404(listing_id)
+    sellers.set_manual(svc.store, svc.tenant, listing_id, body.seller_class, actor)
+    svc.store.audit(svc.tenant, actor, "seller_class", listing_id, {"class": body.seller_class})
+    svc.rescore([listing_id], value=False)
+    persist(svc.store)
+    return svc.card(listing_id)
 
 
 @app.get("/api/v1/monitor/status")

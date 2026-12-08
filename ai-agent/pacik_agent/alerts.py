@@ -2,8 +2,12 @@
 
 After every import / page read the agent looks for:
 - **new** (stage 1): a new ss.com advert in one of the owner's priority segments
-  (segments.py, tiers 1–4). Sent at once with the main photo, before any AI analysis.
-  An agency advert is labelled as such and sent without sound.
+  (segments.py, tiers 1–4), as soon as its page was read and the seller checked
+  (sellers.py; at the latest 10 minutes after detection). Sent with the main photo,
+  before the AI analysis. Agency adverts (AGENT_*) and "brokers don't call" adverts are
+  not sent at all; UNKNOWN sellers come with a warning.
+- **fix**: an advert announced as owner/unknown that later turned out to be an agency's
+  gets a short silent correction under the first message.
 - **enriched** (stage 2): the same advert after its page, photos and text were analysed;
   sent as a reply to the stage-1 message, with problems, why call and the opening line.
 - **pacik**: a PACIK.LV owner who answered "wants to sell soon" and has not been called yet.
@@ -33,6 +37,7 @@ MAX_LINES = 15
 NEW_WINDOW_H = 6          # only adverts first seen in the last 6 hours count as "new"
 MAX_NEW_PER_RUN = 15      # stage-1 messages per run; more are summarised in one message
 STAGE2_WAIT_MIN = 45      # send stage 2 without AI after this long (budget out, PC slow …)
+SELLER_WAIT_MIN = 10      # stage 1 waits this long for the page (company check) before going out anyway
 MAX_CARDS = 8
 
 HEADINGS = {
@@ -76,19 +81,30 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
     store, tenant = svc.store, svc.tenant
     found: dict[str, tuple[str, str, dict]] = {}
     since = (now - timedelta(hours=NEW_WINDOW_H)).isoformat(timespec="seconds")
+    waited = (now - timedelta(minutes=SELLER_WAIT_MIN)).isoformat(timespec="seconds")
     for row in store.query(
-            "SELECT id FROM listings WHERE tenant_id=? AND source='ss_com' AND status='active' "
-            "AND COALESCE(segment,5)<=4 AND detected_at>=? AND COALESCE(published_ts, detected_at)>=? "
-            "AND COALESCE(contact_outcome,'')!='ignored' "  # a newly added feed's older adverts are not news
-            "ORDER BY segment, detected_at DESC", (tenant, since, since)):
+            "SELECT l.id FROM listings l LEFT JOIN listing_pages p ON p.listing_id=l.id "
+            "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' "
+            "AND COALESCE(l.segment,5)<=4 AND l.detected_at>=? AND COALESCE(l.published_ts, l.detected_at)>=? "
+            "AND COALESCE(l.contact_outcome,'')!='ignored' "  # a newly added feed's older adverts are not news
+            "AND COALESCE(l.seller_type,'unknown')!='agent' AND COALESCE(p.do_not_contact,0)=0 "
+            "AND (p.seller_signals_json IS NOT NULL OR p.page_status IS NOT NULL OR l.detected_at<=?) "
+            "ORDER BY CASE l.seller_class WHEN 'OWNER_CONFIRMED' THEN 0 WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, "
+            "l.segment, l.detected_at DESC", (tenant, since, since, waited)):
         found[f"new:{row['id']}"] = (f"new:{row['id']}", "new", svc.card(row["id"]))
+    for row in store.query(  # announced, then found to be an agency's: correct it once
+            "SELECT a.listing_id FROM alerts_sent a JOIN listings l ON l.id=a.listing_id WHERE a.tenant_id=? "
+            "AND a.kind='new' AND a.delivered=1 AND l.seller_type='agent' "
+            "AND a.at >= datetime('now', '-3 days')", (tenant,)):
+        card = svc.card(row["listing_id"])
+        found[f"fix:{card['id']}"] = (f"fix:{card['id']}", "fix", card)
     for row in store.query(
             "SELECT listing_id FROM alerts_sent WHERE tenant_id=? AND kind='new' AND delivered=1 "
             "AND listing_id NOT IN (SELECT listing_id FROM alerts_sent WHERE tenant_id=? AND kind='enriched' "
             "AND listing_id IS NOT NULL) AND at >= datetime('now', '-3 days')", (tenant, tenant)):
         card = svc.card(row["listing_id"])
-        if card and card.get("seller_type") == "agent" and not card.get("page"):
-            continue  # stage 1 already said "agency"; its page is not read, so there is nothing to add
+        if card and (card.get("seller_type") == "agent" or card.get("do_not_contact")):
+            continue  # agency (gets a "fix") or asks brokers not to call: no call card
         if card and stage2_ready(card, now):
             found[f"enr:{card['id']}"] = (f"enr:{card['id']}", "enriched", card)
     two_stage = {e[2]["id"] for e in found.values()} | {
@@ -132,6 +148,16 @@ def riga_time(text: str | None) -> str:
 
 
 def seller_line(c: dict) -> str:
+    from .sellers import LABEL_LV
+    reasons = c.get("seller_reasons") or []
+    why = f" — {_esc(reasons[0])}" if reasons else ""
+    klass = c.get("seller_class")
+    if klass in ("OWNER_CONFIRMED", "OWNER_LIKELY"):
+        return f"👤 <b>{LABEL_LV[klass]}</b>{why}"
+    if klass in ("AGENT_CONFIRMED", "AGENT_LIKELY"):
+        return f"🏢 <b>{LABEL_LV[klass]}</b>{why} — nav aukstā zvana prioritāte"
+    if klass == "UNKNOWN":
+        return "⚠️ <b>Pārdevējs nav noteikts</b> — pārbaudi sludinājumā, vai tas nav mākleris"
     confidence = c.get("seller_confidence")
     pct = f" (ticamība {confidence:.0%})" if confidence else ""
     if c.get("seller_type") == "agent":
@@ -177,6 +203,12 @@ def new_text(c: dict) -> str:
     if c.get("score") is not None and c.get("seller_type") != "agent":
         lines.append(f"Lead Score: {c['score']}/100 (provizorisks — gaidu foto un teksta analīzi)")
     return "\n".join(line for line in lines if line)[:1020]
+
+
+def fix_text(c: dict) -> str:
+    reasons = c.get("seller_reasons") or []
+    return ("🏢 <b>Labojums: šo sludinājumu ievietojis mākleris / aģentūra</b>"
+            + (f"\n{_esc(reasons[0])}" if reasons else "") + "\nIzslēgts no zvanu saraksta.")
 
 
 def card_text(c: dict) -> str:
@@ -280,6 +312,10 @@ def notify(svc: AgentService, bot=None, chat_id=None, now: datetime | None = Non
         for key, _, card in stage1[:MAX_NEW_PER_RUN]:
             agent = card.get("seller_type") == "agent"
             delivered[key] = _message_id(_send_photo_or_text(bot, chat_id, card, silent or agent))
+            report["sent"] += 1
+        for key, _, card in [e for e in new if e[1] == "fix"]:
+            delivered[key] = _message_id(bot.send(chat_id, fix_text(card), silent=True,
+                                                  reply_to=replies.get(card["id"])))
             report["sent"] += 1
         for key, _, card in [e for e in new if e[1] == "enriched"]:
             ok = callable_card(card)

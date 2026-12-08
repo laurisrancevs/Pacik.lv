@@ -188,6 +188,10 @@ class Store:
         ("listings", "segment", "INTEGER"),           # owner's priority tier 1-5 (segments.py)
         ("listings", "segment_label", "TEXT"),
         ("alerts_sent", "message_id", "INTEGER"),     # Telegram message, to reply to it in stage 2
+        ("listings", "seller_class", "TEXT"),         # OWNER_CONFIRMED … UNKNOWN (sellers.py)
+        ("listings", "seller_reasons", "TEXT"),       # JSON list: why, for auditing mistakes
+        ("listings", "seller_class_manual", "INTEGER NOT NULL DEFAULT 0"),
+        ("listing_pages", "seller_signals_json", "TEXT"),  # company row/logo/www seen in ss.com contacts
     ]
 
     def _migrate(self):
