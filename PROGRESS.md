@@ -120,7 +120,7 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - Cloud Scheduler `pacik-agent-daily-plan` runs at 07:00 Riga.
 - Tests: 49 passed.
 - The live preview on real data was checked.
-- **Waiting for the owner:** create the bot in @BotFather, add the token to the secret, link the chat. Until then the 07:00 job logs "Telegram nav savienots" and sends nothing.
+- 2026-12-08: the owner created the bot and stored its token himself (the token was rotated after it was pasted in chat). Chat linked, test plan sent (`sent: 1`). The 07:00 job is enabled.
 
 ## 2026-12-08 — Phase 2: Pipedrive (test mode)
 
