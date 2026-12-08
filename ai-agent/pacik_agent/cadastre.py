@@ -20,7 +20,7 @@ import urllib.parse
 logger = logging.getLogger(__name__)
 DB_PATH = os.environ.get("AGENT_CADASTRE_DB", "/mnt/pacik-data/cadastre/agent_cadastre.db")
 SOURCE = "VZD kadastra atvērtie dati"
-VERSION = "2026-12-08.2"  # bump when linking improves: "no match" profiles are retried once
+VERSION = "2026-12-08.3"  # bump when linking improves: "no match" profiles are retried once
 VALUE_KIND = {"univ": "universālā kadastrālā vērtība", "fisc": "fiskālā kadastrālā vērtība",
               "prog": "prognozētā fiskālā vērtība"}
 _local = threading.local()

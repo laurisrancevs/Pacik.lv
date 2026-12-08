@@ -1428,3 +1428,7 @@ def test_street_abbreviations_expand():
     c = PacikValuationClient()
     assert c.street_variants("Kurzemes pr. 96") == ["Kurzemes prospekts 96"]
     assert c.street_variants("Valdemāra 39")[0] == "Valdemāra 39"
+    assert c.street_variants("Ganību d. 11") == ["Ganību dambis 11"]
+    assert c.street_variants("Brīvības 162k2")[0] == "Brīvības 162 k-2"
+    assert "Brīvības gatve 162 k-2" in c.street_variants("Brīvības 162k2")
+    assert c.street_variants("Latgales 285 k. 5")[1] == "Latgales iela 285 k-5"

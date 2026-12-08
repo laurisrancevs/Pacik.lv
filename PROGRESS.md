@@ -283,7 +283,13 @@ Revision `pacik-ai-agent-00021-dcd`. Tests: 92 passed. Checked live: /health, /a
 - **Call plan.** Strategy v2026-12-08.3 adds advantages, risks and 3 arguments, using the cadastre facts.
 - **Telegram stage 2 and dashboard card** show the report and the links.
 
-Tests: 97 passed. Revision `pacik-ai-agent-00025-gwv` (1 GiB, gen2, bucket mounted read-only at /mnt/pacik-data). Live check: profiles are filled at ~3 a minute; Jūrmala Ķemeru 16 → house 1886, 69.4 m² in the cadastre vs 223 m² in the advert (flagged), value 336k/426k/515k.
+Tests: 97 passed. Revision `pacik-ai-agent-00026-qkk` (1 GiB, gen2, bucket mounted read-only at /mnt/pacik-data). Live check: profiles are filled at ~3 a minute; Jūrmala Ķemeru 16 → house 1886, 69.4 m² in the cadastre vs 223 m² in the advert (flagged), value 336k/426k/515k.
+
+Live results, first 29 profiles:
+- 22 linked to VZD.
+- 2 flats identified exactly. In Soviet-series blocks 5–6 flats share floor and area, so there only the building is shown.
+- 7 not linked, mostly adverts without a house number (e.g. "Pilskalnu, Mārupe"). Nothing is guessed for these.
+- Address parsing now handles "pr.", "d." and "162k2" / "285 k. 5" (VZD writes "162 k-2").
 
 Not done:
 - energy class (BIS), zoning and flood/noise maps (TAPIS, LVĢMC), schools and transport;

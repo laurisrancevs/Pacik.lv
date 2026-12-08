@@ -5,6 +5,7 @@ public site uses, so there is one model to maintain. Results are cached on the
 property (valuation_json) and refreshed after VALUATION_MAX_AGE_DAYS.
 """
 import json
+import re
 import logging
 import os
 import time
@@ -23,7 +24,10 @@ API_TYPE = {"apartment": "Dzīvoklis", "house": "Privātmāja", "land": "Zeme"}
 
 
 ABBREVIATIONS = {"pr.": "prospekts", "prosp.": "prospekts", "gt.": "gatve", "bulv.": "bulvāris", "š.": "šoseja",
-                 "šos.": "šoseja", "al.": "aleja", "lauk.": "laukums", "nab.": "krastmala"}
+                 "šos.": "šoseja", "al.": "aleja", "lauk.": "laukums", "nab.": "krastmala", "d.": "dambis"}
+
+
+KORPUSS = re.compile(r"(\d+[A-Za-z]?)\s*k\.?\s*-?\s*(\d+)\b", re.I)
 
 
 class PacikValuationClient:
@@ -55,12 +59,16 @@ class PacikValuationClient:
             except ValueError:
                 return err.code, {}
 
-    STREET_TYPES = ("iela", "gatve", "prospekts", "bulvāris", "aleja", "šoseja", "laukums")
+    STREET_TYPES = ("iela", "gatve", "prospekts", "bulvāris", "aleja", "šoseja", "laukums", "dambis", "krastmala")
 
     def street_variants(self, street: str) -> list[str]:
         """Portals drop the street type ('Valdemāra 39'); VZD has 'Krišjāņa Valdemāra iela 39'."""
+        street = KORPUSS.sub(r"\1 k-\2", street)  # '162k2', '285 k. 5' -> VZD '162 k-2'
         tokens = [ABBREVIATIONS.get(t.casefold(), t) for t in street.split()]  # 'pr.' -> 'prospekts'
         street = " ".join(tokens)
+        if KORPUSS.search(street) or " k-" in street:
+            tokens = street.split()
+            tokens = tokens[:-2] + [" ".join(tokens[-2:])]  # keep '162 k-2' as one house number
         if len(tokens) < 2 or any(t.casefold() in self.STREET_TYPES for t in tokens[:-1]):
             return [street]
         name, number = " ".join(tokens[:-1]), tokens[-1]
