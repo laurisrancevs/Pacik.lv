@@ -1289,3 +1289,17 @@ def test_ai_only_for_priority_segments_or_owner(svc):
     lid = _ss_listing(svc, source_id="flats/riga/teika/abcdef")  # tier 5, seller not known
     assert enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)["photos_wanted"] == [] or \
         svc.store.one("SELECT seller_type FROM listings WHERE id=?", (lid,))["seller_type"] == "owner"
+
+
+def test_seller_text_rules_checked_on_real_false_alarms():
+    from pacik_agent import sellers
+    names = sorted(sellers.KNOWN_AGENCIES, key=len, reverse=True)
+    none = {"company": False, "company_logo": False, "website": False, "pdf": False, "profile_photo": False}
+    d = lambda text: sellers.decide(none, text, None, names, True)[0]  # noqa: E731
+    assert d("Pārdošanā ekskluzīva, pilnībā pabeigta māja") == "OWNER_LIKELY"
+    assert d("Iespēja iegādāties nomaksā bez bankas starpniecības") == "OWNER_LIKELY"
+    assert d("Dzīvoklis pieder SIA, pārdodu") == "OWNER_LIKELY"
+    assert d("Attīstītājs piedāvā iegādāties dzīvokļus") == "AGENT_LIKELY"
+    assert d("Labā māja. Pārdošanā 8. kārta, bezprocentu nomaksa") == "AGENT_LIKELY"
+    assert d("Piedāvājam dzīvokli. Komisija 3 %") == "AGENT_LIKELY"
+    assert d("Piedāvājam iegādāties dzīvokli") == "OWNER_LIKELY"  # one weak word alone is not enough

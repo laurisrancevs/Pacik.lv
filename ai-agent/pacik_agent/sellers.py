@@ -49,6 +49,24 @@ PORTALS = ["city24", "ss.com", "ss.lv", "kp.lv", "reklama.lv", "mm.lv", "zip.lv"
            "aruodas", "kv.ee", "facebook"]
 _SHORT_NAMES = {"arco", "kivi", "latio", "balsts", "domum"}  # only as whole words
 
+# Text signs, checked by hand on 59 real adverts (2026-12-08). Words like "ekskluzīvs" (a quality word),
+# "bez bankas starpniecības" (no bank) or a lone "SIA" were false alarms, so they no longer count alone.
+RULES_VERSION = "2026-12-08.2"
+BROKER_STRONG = [  # a broker or agency speaking
+    "agentura", "nekustamo ipasumu kompanija", "komisijas maksa", "komisija", "musu birojs", "musu kompanija",
+    "objekta nr", "objekta numurs", "brokeris", "nekustama ipasuma agents", "nekustamo ipasumu agents",
+    "nekustamo ipasumu konsultants", "starpniecibas pakalpojum", "агентство", "наша компания", "агент по недвижимости",
+    "комиссия",
+]
+DEVELOPER = [  # a developer selling a project: not a private owner
+    "attistitajs", "attistitaja", "no attistitaja", "застройщик", "bezprocentu nomaksa", "bez procentu nomaksa",
+    "pardosana uzsakta", "rezervacijas maksa",
+]
+BROKER_WEAK = [  # only together with another sign
+    "piedavajam", "предлагаем", "real estate", "realty", "jaunais projekts", "rezerve", " sia ", "eksluzivi",
+]
+_PHASE = re.compile(r"\b\d+\.?\s*karta\b")  # "8. kārta" — a development phase
+
 
 def _norm(text: str) -> str:
     return " " + re.sub(r"\s+", " ", strip_accents(text or "").casefold()) + " "
@@ -95,7 +113,11 @@ def decide(signals: dict | None, text: str, ai: dict | None, names: list[str], p
     remaining = norm
     for hit in owner_hits:
         remaining = remaining.replace(strip_accents(hit), " ")
-    broker_hits = [h for h in classify.AGENT_PHRASES if strip_accents(h) in remaining]
+    strong = [h for h in BROKER_STRONG if strip_accents(h) in remaining]
+    developer = [h for h in DEVELOPER if strip_accents(h) in remaining] + (
+        ["… kārta"] if _PHASE.search(remaining) else [])
+    weak_words = [h for h in BROKER_WEAK if strip_accents(h) in remaining]
+    broker_hits = strong + (weak_words if (strong or developer or len(weak_words) >= 2) else [])
     agencies = _named_agencies(norm, names)
     ai_seller = ((ai or {}).get("seller") or {}).get("looks_like")
     watermark = ((ai or {}).get("agency_watermark") or "").strip()
@@ -109,8 +131,9 @@ def decide(signals: dict | None, text: str, ai: dict | None, names: list[str], p
         return "AGENT_CONFIRMED", reasons
     if watermark:
         return "AGENT_CONFIRMED", [f"Fotogrāfijās aģentūras ūdenszīme/logotips: {watermark[:60]}"]
-    if agencies and broker_hits:
-        return "AGENT_CONFIRMED", [f"Tekstā aģentūra “{agencies[0]}” un starpnieka vārdi: “{broker_hits[0]}”"]
+    if agencies and (strong or weak_words):  # the agency is the one speaking, not just mentioned
+        word = (strong or weak_words)[0].strip()
+        return "AGENT_CONFIRMED", [f"Tekstā aģentūra “{agencies[0]}” un starpnieka vārdi: “{word}”"]
 
     # 2. weaker broker signs
     weak = []
@@ -120,8 +143,12 @@ def decide(signals: dict | None, text: str, ai: dict | None, names: list[str], p
         weak.append("ss.com kontaktos PDF katalogs")
     if agencies:
         weak.append(f"Tekstā minēta aģentūra: “{agencies[0]}”")
-    if len(broker_hits) >= 2 or (broker_hits and not owner_hits):
+    if developer:
+        weak.append("Attīstītājs / projekts: " + ", ".join(f"“{h.strip()}”" for h in developer[:2]))
+    if strong or len(weak_words) >= 2:
         weak.append("Teksts kā starpniekam: " + ", ".join(f"“{h.strip()}”" for h in broker_hits[:3]))
+    elif weak_words and (ai_seller in ("agent", "developer") or signals.get("website")):
+        weak.append(f"Teksts: “{weak_words[0].strip()}”")
     if ai_seller in ("agent", "developer"):
         weak.append("AI: teksts izskatās pēc " + ("aģenta" if ai_seller == "agent" else "attīstītāja"))
     if signals.get("profile_photo") and weak:

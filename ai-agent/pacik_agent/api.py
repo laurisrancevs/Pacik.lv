@@ -39,8 +39,14 @@ def service() -> AgentService:
         _state["service"] = AgentService(store, valuer)
         segments.assign(store, _state["service"].tenant)  # listings stored before segments existed
         from . import sellers
-        for row in store.query("SELECT id FROM listings WHERE source='ss_com' AND seller_class IS NULL"):
-            sellers.apply(store, _state["service"].tenant, row["id"])  # before the agency filter existed
+        tenant = _state["service"].tenant
+        rules_changed = telegram.get_setting(store, tenant, "seller_rules_version") != sellers.RULES_VERSION
+        for row in store.query("SELECT id FROM listings WHERE source='ss_com' AND status='active'"
+                               + ("" if rules_changed else " AND seller_class IS NULL")):
+            sellers.apply(store, tenant, row["id"])  # new listings, or all of them after a rules change
+        if rules_changed:
+            telegram.set_setting(store, tenant, "seller_rules_version", sellers.RULES_VERSION)
+            _state["service"].rescore(None, value=False)
     return _state["service"]
 
 

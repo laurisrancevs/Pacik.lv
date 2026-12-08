@@ -196,6 +196,44 @@ Not possible without the owner:
 - ss.com does not answer Google Cloud, so the monitor runs only while the PC is on. The choice is the owner's: keep the PC on, use a small always-on device at home, or ask SS for permission or a data feed.
 - The new uploader must be copied once by the owner (Windows cannot see files written from Claude's sandbox).
 
+## 2026-12-08 — Phase 3c: owner/agency filter (owner's spec "automātiska mākleru un aģentūru filtrēšana")
+
+ss.com HTML studied with a digit-masked probe on 12 adverts. The seller block (`div#tr_cont` → `table.contacts_table`) has rows labelled in `td.ads_contacts_name`:
+
+- "Uzņēmums:" — the company name;
+- "WWW:" — a `/go/` redirect link;
+- "PDF:" — a catalogue;
+- a company logo `i.ss.com/images/logo/…`;
+- a broker's photo `i.ss.com/images/profile/…`.
+
+Built (details in `ai-agent/README.md`, "Owner or agency"):
+
+- The PC reduces this block to yes/no signals plus the company name, then deletes it.
+- Five classes, each with its reasons.
+- Learned agency names; Gemini watermark check.
+- Agencies never reach Telegram; likely agents go to the review list `/parbaude`.
+- Silent correction when an announced advert turns out to be an agency's.
+- Manual override.
+
+Test on real adverts: 160 pages read with the new reader (no errors), plus RSS-only adverts.
+
+| Class | First run | After rules fix |
+|---|---:|---:|
+| AGENT_CONFIRMED (all from ss.com's own company row/logo, i.e. certain) | 56 | 56 |
+| AGENT_LIKELY | 100 | 74 |
+| OWNER_CONFIRMED | 13 | 13 |
+| OWNER_LIKELY | 71 | 79 |
+| UNKNOWN (page not yet read) | 55 | 82 |
+
+Accuracy, checked by hand (no labelled ground truth exists):
+
+- **Text rules.** 59 adverts were "agent" on text alone. Most were false alarms ("ekskluzīva" as a quality word, "bez bankas starpniecības", a lone "SIA"). The rules were split into strong broker words, developer signs and weak words (weak words count only in pairs). Result: 8 text-only, plus 25 "developer / project".
+- **Owners.** Of 22 adverts read as owner/owner-likely, about 17–18 read clearly as the owner's own text. About 4 read very professionally and may be brokers without a company profile on ss.com, which nothing on the page can prove. So "owner" ≈ 80 % right by reading, not verified.
+
+Revision `pacik-ai-agent-00020-4vz`. Tests: 92 passed.
+
+**Owner action needed:** copy the new `sscom_uploader.py` to `%LOCALAPPDATA%\PACIK`. The old copy sends pages without the company signals, so its adverts stay UNKNOWN (announced with a warning) instead of being filtered.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
