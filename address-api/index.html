@@ -95,6 +95,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 .facts dt{color:var(--muted)}.facts dd{margin:0;color:var(--ink);font-weight:600}
 .facts-notes{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
 .facts-notes:empty{display:none}
+@media (max-width:480px){.facts dl{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:6px}}
 .market{text-align:left;margin:18px 0 6px}
 .market h3{font-size:16px;margin:0 0 4px}
 .market-sub{font-size:13px;margin:0 0 10px}
@@ -541,7 +542,7 @@ function renderFacts(profile, propertyType) {
     const m2 = v => Number(v).toLocaleString("lv-LV", { maximumFractionDigits: 1 }) + " m²";
     if (b.year) rows.push(["Ēka celta", b.year + ". gadā"]);
     if (b.floors) rows.push(["Stāvu skaits", String(b.floors)]);
-    if (b.walls) rows.push(["Ārsienas", b.walls]);
+    if (b.walls) rows.push(["Ārsienas", b.walls.split(",")[0]]);
     if (b.area && propertyType === "Privātmāja") rows.push(["Mājas platība reģistrā", m2(b.area)]);
     if (b.flats && propertyType !== "Privātmāja") rows.push(["Dzīvokļi ēkā", String(b.flats)]);
     if (f.area) rows.push(["Dzīvoklis reģistrā", m2(f.area) + (f.floor ? ", " + f.floor + ". stāvs" : "") + (f.rooms ? ", " + f.rooms + " telpas" : "")]);
