@@ -149,19 +149,30 @@ def split_address(address: str) -> tuple[str, str]:
     return (parts[0] if parts else (address or "").strip()), (parts[1] if len(parts) > 1 else "Rīga")
 
 
+def valuation_inputs(prop: dict) -> str:
+    return "|".join(str(prop.get(k) or "") for k in ("property_type", "address", "city", "area", "land_area",
+                                                      "land_type"))
+
+
 def ensure_valuation(store: Store, property_id: int, client, force: bool = False) -> dict | None:
     prop = store.one("SELECT * FROM properties WHERE id=?", (property_id,))
     if prop is None:
         return None
-    if prop["valuation_at"] and not force:
+    inputs = valuation_inputs(prop)
+    cached = json.loads(prop["valuation_json"]) if prop["valuation_json"] else None
+    # Results stored before inputs were recorded count as current only when they succeeded.
+    same_inputs = cached is not None and (cached.get("inputs") == inputs or (
+        "inputs" not in cached and prop["valuation_status"] == "ok"))
+    if prop["valuation_at"] and not force and same_inputs:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(prop["valuation_at"])
         if age < timedelta(days=VALUATION_MAX_AGE_DAYS) and prop["valuation_status"] != "error":
-            return json.loads(prop["valuation_json"]) if prop["valuation_json"] else None
+            return cached
     try:
         result = client.value(prop)
     except Exception as err:  # network errors must not stop an import
         logger.warning("valuation failed for property %s: %s", property_id, err)
         result = {"status": "error", "message": str(err)[:300]}
+    result["inputs"] = inputs  # a later change in area/land type/address triggers a new valuation
     with store.tx() as conn:
         conn.execute("UPDATE properties SET valuation_json=?, valuation_status=?, valuation_at=? WHERE id=?",
                      (json.dumps(result, ensure_ascii=False), result["status"],

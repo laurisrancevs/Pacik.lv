@@ -176,6 +176,11 @@ def _update_listing(store, tenant_id, existing, rec, observed, phone) -> dict:
         if price_changed:
             conn.execute("INSERT INTO price_history (listing_id, observed_at, price) VALUES (?,?,?)",
                          (listing_id, iso(observed), rec.price))
+        conn.execute(
+            "UPDATE properties SET area=COALESCE(area,?), rooms=COALESCE(rooms,?), floor=COALESCE(floor,?), "
+            "land_area=COALESCE(land_area,?), land_type=COALESCE(land_type,?), condition=COALESCE(condition,?) "
+            "WHERE id=?",
+            (rec.area, rec.rooms, rec.floor, rec.land_area, rec.land_type, rec.condition, existing["property_id"]))
     if rec.description or rec.title or phone:
         reclassify_seller(store, tenant_id, listing_id)
     return {"action": "updated", "listing_id": listing_id, "price_changed": price_changed,

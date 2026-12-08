@@ -22,12 +22,29 @@ Phase 1 (MVP) is deterministic code with no LLM. Nothing contacts owners automat
 |---|---|
 | Authorised CSV export / partner feed | **Connected.** Every row needs `authorized_source=true`. |
 | PACIK.LV valuation leads (Firestore `pacik-eu`, privacy consent only) | **Connected.** The service account needs `roles/datastore.viewer`. |
-| SS.COM | Connector built and tested (2026-12-08, owner decision). **Blocked from Google Cloud:** ss.com does not answer requests from Cloud Run (connection timeout); it works from a home connection. The scheduler job `pacik-agent-sscom` is paused. We do not route around the block. |
+| SS.COM | **Connected (2026-12-08, owner decision).** ss.com does not answer Cloud Run, so the owner's PC reads the RSS feeds hourly and posts them to the agent: `tools/sscom_uploader.py`, Windows task "PACIK ss.com lasitajs". The owner chose this knowing ss.com may see it as working around its data-centre block. The Cloud Scheduler job `pacik-agent-sscom` stays paused. |
 | Facebook Marketplace / groups | Not connected: Meta's terms forbid automated collection, and there is no API. |
 | City24 / cenubanka.lv | Not connected: needs a written agreement. |
 | Pipedrive (read, duplicate check) | Phase 2. The existing site sync already pushes PACIK.LV leads. |
 
-### SS.COM connector (`pacik_agent/sscom.py`)
+### SS.COM connector (`pacik_agent/sscom.py`, `tools/sscom_uploader.py`)
+
+The uploader on the owner's PC uses the standard library only. It does three things:
+
+1. Fetches the 8 feeds, 3 s apart.
+2. Gets a Google identity token and the agent key through the local `gcloud` login. Nothing is stored on disk.
+3. POSTs the raw XML to `/api/v1/import/sscom-feeds`.
+
+The server accepts only known feed paths and rejects DOCTYPE or ENTITY. It then parses, values and scores with the same code as a direct fetch.
+
+Install location: `%LOCALAPPDATA%\PACIK\sscom_uploader.py`. The log is `sscom.log` in the same folder.
+
+Remove the task:
+
+```powershell
+schtasks /Delete /TN "PACIK ss.com lasitajs" /F
+```
+
 
 What the connector reads:
 

@@ -472,3 +472,38 @@ def test_street_variants():
 
 def test_internal_sscom_closed_without_config(client):
     assert client.post("/internal/import/sscom").status_code == 404
+
+
+def test_api_sscom_feed_push(client):
+    h = {"Authorization": "Bearer secret-test-token"}
+    xml = (FIX / "sscom_flats_FAKE.xml").read_text(encoding="utf-8")
+    r = client.post("/api/v1/import/sscom-feeds", json={"feeds": {"flats/riga/all/sell": xml}}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 2
+    assert client.post("/api/v1/import/sscom-feeds", json={"feeds": {"evil/feed": xml}},
+                       headers=h).status_code == 422
+    bomb = '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss></rss>'
+    assert client.post("/api/v1/import/sscom-feeds", json={"feeds": {"flats/riga/all/sell": bomb}},
+                       headers=h).status_code == 422
+    assert client.post("/api/v1/import/sscom-feeds", json={"feeds": {}}).status_code == 401
+
+
+def test_infer_land_type():
+    from pacik_agent.sscom import infer_land_type
+    assert infer_land_type("Pārdod zemi privātmājas būvniecībai") == "building"
+    assert infer_land_type("Lauksaimniecības zeme 5 ha") == "agricultural"
+    assert infer_land_type("Mežs ar jaunaudzi") == "forest"
+    assert infer_land_type("Zemes gabals Mārupē") is None
+
+
+def test_valuation_redone_when_inputs_change(svc):
+    r = pipeline.ingest(svc.store, "default", rec(property_type="land", area=None, land_area=1200,
+                                                  address="Testa 1, Mārupe", city="Mārupe"))
+    svc.rescore([r["listing_id"]])
+    calls = svc.valuer.calls
+    svc.rescore([r["listing_id"]])
+    assert svc.valuer.calls == calls  # cached
+    pipeline.ingest(svc.store, "default", rec(property_type="land", area=None, land_area=1200,
+                                              address="Testa 1, Mārupe", city="Mārupe", land_type="building"))
+    svc.rescore([r["listing_id"]])
+    assert svc.valuer.calls == calls + 1

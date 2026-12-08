@@ -75,6 +75,20 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - Tests: 41 passed.
 - Live check from the office PC: 160 listings parsed, none missing price, area or address. Seller type was recognised for 23 of 160 (RSS has only the opening words).
 - **From Cloud Run, ss.com times out on every feed.** It blocks data-centre traffic. The hourly job `pacik-agent-sscom` is created but paused. We do not route around the block. Owner decision needed on the access route.
+- The owner chose to run the reading from his own computer, knowing ss.com may see it as working around the block. Setup:
+  - `tools/sscom_uploader.py` in `%LOCALAPPDATA%\PACIK`;
+  - Windows task "PACIK ss.com lasitajs", hourly;
+  - endpoint `/api/v1/import/sscom-feeds`.
+  The task runs only while the PC is on and the owner is logged in.
+- First real runs (2026-12-08):
+  - 160 listings created, 165 properties after the second run.
+  - Valued: 38 apartments, 33 houses, 8 land plots.
+  - Address not in the VZD register: 52 (many new-build projects and plots without a house number).
+  - Land purpose not stated in the text: 13. Agent listings, which are not valued: 16.
+  - All COLD on day one. Scores rise with days on market, price cuts and relisting as the hourly history builds up.
+- Land purpose is inferred from the text only when it is explicit.
+- A valuation is redone when its inputs change.
+- Tests: 44 passed.
 
 ### Not done / open
 

@@ -75,6 +75,20 @@ def _locality(region: str, fields: dict) -> str:
     return ""
 
 
+_LAND_HINTS = [  # (accent-free stem, land_type) — first match wins; no match = not valued
+    ("mezs", "forest"), ("meza zeme", "forest"), ("mezsaimniec", "forest"),
+    ("lauksaimniec", "agricultural"), ("lauku zeme", "agricultural"), ("ganib", "agricultural"),
+    ("apbuv", "building"), ("buvniecib", "building"), ("privatmaj", "building"),
+    ("dzivojam", "building"), ("buvgabal", "building"), ("buvprojekt", "building"),
+]
+
+
+def infer_land_type(text: str) -> str | None:
+    from .normalize import strip_accents
+    norm = strip_accents(text or "").casefold()
+    return next((kind for stem, kind in _LAND_HINTS if stem in norm), None)
+
+
 def parse_item(item: ET.Element, feed: str) -> ListingRecord | None:
     section, region = feed.split("/")[:2]
     kind = TYPE_BY_SECTION.get(section)
@@ -106,6 +120,7 @@ def parse_item(item: ET.Element, feed: str) -> ListingRecord | None:
         land_area=area if kind == "land" else parse_number(first("Zem. pl.")),
         rooms=parse_int(first("Ist.")),
         floor=parse_int(floor_text.split("/")[0]) if floor_text else None,
+        land_type=infer_land_type(title) if kind == "land" else None,
         condition=None,
         title=title[:200],
         description=title + (f" [{district}]" if district else "") + (
@@ -121,8 +136,8 @@ class SsComRssSource(Source):
         key="ss_com", name="SS.COM (RSS)", enabled=True, full_snapshot=False,
         legal_basis="Publiskas RSS plūsmas; robots.txt neaizliedz. Noteikumi aizliedz lietotāju datu iegūšanu "
                     "(6.2.1, 7.5) — tāpēc netiek ņemti tālruņi, vārdi un foto.",
-        status_note="Savienotājs gatavs, bet ss.com neatbild Google Cloud serveriem (bloķē datu centru IP). "
-                    "Stundas imports apturēts, līdz būs atļauts piekļuves ceļš.")
+        status_note="ss.com neatbild Google Cloud serveriem, tāpēc plūsmas katru stundu nolasa īpašnieka dators "
+                    "(ai-agent/tools/sscom_uploader.py) un nosūta aģentam. Tālruni skaties pašā sludinājumā.")
 
     def __init__(self, feeds: list[str] | None = None, fetch=None, pause_s: float = PAUSE_S):
         env = os.environ.get("SSCOM_FEEDS", "")

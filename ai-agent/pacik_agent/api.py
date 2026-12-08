@@ -204,3 +204,37 @@ def scheduled_import_sscom(request: Request):
     logging.getLogger("pacik_agent").info("ss.com import: %s",
                                           {k: v for k, v in stats.items() if not isinstance(v, list)})
     return stats
+
+
+MAX_FEED_BYTES = 2_000_000
+
+
+class FeedsIn(BaseModel):
+    feeds: dict[str, str] = Field(max_length=20)
+
+
+@app.post("/api/v1/import/sscom-feeds")
+def import_sscom_feeds(body: FeedsIn, actor: str = Depends(require_token)):
+    """RSS XML fetched by the agent's own computer (ss.com does not answer Cloud Run).
+
+    Only known feed paths are accepted, and the XML is parsed here with the same code
+    as a direct fetch, so the uploader stays a dumb pipe.
+    """
+    from .sscom import DEFAULT_FEEDS
+    unknown = [name for name in body.feeds if name not in DEFAULT_FEEDS]
+    if unknown:
+        raise HTTPException(422, f"Nezināmas plūsmas: {unknown[:3]}")
+    for name, xml in body.feeds.items():
+        if len(xml.encode()) > MAX_FEED_BYTES or "<!DOCTYPE" in xml[:2000].upper() or "<!ENTITY" in xml.upper():
+            raise HTTPException(422, f"Plūsma {name} nav derīga.")
+    feeds = dict(body.feeds)
+    source = SsComRssSource(feeds=list(feeds), fetch=lambda url: feeds[_feed_of(url)].encode(), pause_s=0)
+    stats = service().run_import(source)
+    service().store.audit(service().tenant, actor, "import_sscom_push", None, {"feeds": len(feeds)})
+    persist(service().store)
+    return {k: v for k, v in stats.items() if k != "problems"} | {"problems": len(stats["problems"])}
+
+
+def _feed_of(url: str) -> str:
+    from .sscom import BASE
+    return url.removeprefix(BASE).removesuffix("/rss/")
