@@ -59,21 +59,41 @@ python -m uvicorn pacik_agent.api:app --port 8765
 
 `sample_data/DEMO_listings.csv` holds **made-up demo data**, marked `is_demo=true`. The dashboard flags these rows as DEMO.
 
-## Deploy (prepared, not yet deployed)
+## Deployment (live since 2026-12-08)
 
-This creates a separate Cloud Run service. It does not touch `pacik-address-api` or the website.
+The agent runs as its own Cloud Run service, `pacik-ai-agent` (europe-west1). It is separate from the website.
+
+| Setting | Value |
+|---|---|
+| URL | https://pacik-ai-agent-581028202745.europe-west1.run.app (not public: IAM) |
+| Runtime account | `id-pacik-ai-agent@`, with: `roles/datastore.viewer` on the project, `objectAdmin` on the agent bucket only, `secretAccessor` on `agent-api-token` |
+| Data | SQLite mirrored to `gs://pacik-lv-ai-agent-private/agent.db` (EU, uniform access, public access prevention). The website's account has no access. |
+| Access key | Secret Manager `agent-api-token`, sent as the `X-Agent-Token` header |
+| Size | 1 vCPU, 512 MiB, min 0 / max **1** instance. Max 1 is required, because a second instance could overwrite the DB; a generation precondition makes such a write fail. |
+
+### Open the dashboard
 
 ```powershell
-gcloud secrets create agent-api-token --replication-policy=automatic   # then add a random value as a version
-gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 `
-  --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 `
-  --set-env-vars AGENT_DB_GCS=gs://pacik-lv-address-data/agent/agent.db,FIRESTORE_DATABASE=pacik-eu `
-  --set-secrets AGENT_API_TOKEN=agent-api-token:latest
+gcloud secrets versions access latest --secret agent-api-token
 ```
 
-- **`--max-instances 1` is required.** The SQLite file is mirrored to Cloud Storage, and a second instance could overwrite it. A generation precondition makes such a write fail rather than lose data.
-- **Access** has two layers: IAM (no public invoker) and the bearer token. To open the dashboard from a browser, either use `gcloud run services proxy pacik-ai-agent --region europe-west1`, or put IAP in front. The service refuses API calls if `AGENT_REQUIRE_AUTH=1` (set in the Dockerfile) and no token is configured.
-- **Cost:** about 0 € while idle (min 0). Storage is a few MB.
+```powershell
+gcloud run services proxy pacik-ai-agent --region europe-west1 --project pacik-lv --port 8091
+```
+
+Then open http://127.0.0.1:8091 and paste the key when asked. The key is kept only for that browser tab.
+
+### Redeploy
+
+```powershell
+gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 --concurrency 20 --timeout 900 --service-account id-pacik-ai-agent@pacik-lv.iam.gserviceaccount.com --set-env-vars AGENT_DB_GCS=gs://pacik-lv-ai-agent-private/agent.db,FIRESTORE_DATABASE=pacik-eu,GOOGLE_CLOUD_PROJECT=pacik-lv --set-secrets AGENT_API_TOKEN=agent-api-token:latest
+```
+
+A push does not deploy the agent. Deploy it manually with the command above.
+
+**Rollback:** `gcloud run services update-traffic pacik-ai-agent --region europe-west1 --to-revisions <previous>=100`.
+
+**Cost:** about 0 € while idle (min 0), and the storage is under 1 MB.
 
 ## Next (phase 2)
 

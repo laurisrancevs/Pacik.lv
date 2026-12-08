@@ -1,7 +1,7 @@
 """FastAPI app: JSON API under /api/v1 and the dashboard at /.
 
 Access: the service is meant to run on Cloud Run *without* public access (IAM).
-In addition every /api call needs `Authorization: Bearer <AGENT_API_TOKEN>` when
+In addition every /api call needs `X-Agent-Token: <AGENT_API_TOKEN>` (or `Authorization: Bearer`) when
 that variable is set; the dashboard asks for the token once per browser session.
 With AGENT_REQUIRE_AUTH=1 (set in the Cloud Run deployment) the API refuses to
 run without a token, so a misconfigured deployment fails closed.
@@ -38,13 +38,15 @@ def service() -> AgentService:
     return _state["service"]
 
 
-def require_token(authorization: str | None = Header(default=None)) -> str:
+def require_token(authorization: str | None = Header(default=None),
+                  x_agent_token: str | None = Header(default=None)) -> str:
     expected = os.environ.get("AGENT_API_TOKEN", "")
     if not expected:
         if os.environ.get("AGENT_REQUIRE_AUTH") == "1":
             raise HTTPException(503, "Servisam nav konfigurēta piekļuves atslēga.")
         return "local"
-    given = (authorization or "").removeprefix("Bearer ").strip()
+    # X-Agent-Token is preferred: `gcloud run services proxy` uses Authorization for its IAM token.
+    given = (x_agent_token or (authorization or "").removeprefix("Bearer ")).strip()
     if not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(401, "Nepareiza piekļuves atslēga.")
     return "agent"

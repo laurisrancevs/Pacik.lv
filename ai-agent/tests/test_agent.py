@@ -276,6 +276,8 @@ def test_valuation_client_maps_errors(monkeypatch):
     prop = {"property_type": "apartment", "area": 50, "land_area": None, "land_type": None,
             "address": "Brīvības iela 1, Rīga, LV-1010", "city": "Rīga"}
     assert client.value(prop)["status"] == "insufficient_data"
+    monkeypatch.setattr(client, "_get", lambda path, params: (422, {"detail": "nav dzīvojamā ēka"}))
+    assert client.value(prop)["status"] == "not_valued"
     calls = []
     monkeypatch.setattr(client, "_get", lambda path, params: (calls.append(params) or (
         200, {"estimated_value": 100000, "estimated_min": 90000, "estimated_max": 110000,
@@ -300,6 +302,8 @@ def client(monkeypatch, tmp_path):
 
 def test_api_requires_token(client):
     assert client.get("/api/v1/leads").status_code == 401
+    assert client.get("/api/v1/leads", headers={"X-Agent-Token": "wrong"}).status_code == 401
+    assert client.get("/api/v1/leads", headers={"X-Agent-Token": "secret-test-token"}).status_code == 200
     assert client.get("/health").status_code == 200
 
 

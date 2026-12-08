@@ -96,6 +96,9 @@ class PacikValuationClient:
             return {"status": "insufficient_data", "message": message}
         if code == "address_not_found":
             return {"status": "address_not_found", "message": message}
+        if 400 <= status < 500 and status != 429 and message:
+            # The model declined (e.g. the building is not residential): final, not retried.
+            return {"status": "not_valued", "message": str(message)[:300]}
         return {"status": "error", "message": f"HTTP {status}: {message}"[:300]}
 
 

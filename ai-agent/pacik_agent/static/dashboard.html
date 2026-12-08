@@ -63,7 +63,7 @@ const eur=n=>n==null?"—":new Intl.NumberFormat("lv-LV",{maximumFractionDigits:
 const pct=n=>n==null?"—":(n>0?"+":"")+(n*100).toFixed(1)+" %";
 function token(){try{return sessionStorage.getItem("agentToken")||""}catch(e){return ""}}
 async function api(path,opts={}){
-  const headers=Object.assign({},opts.headers||{});const t=token();if(t)headers.Authorization="Bearer "+t;
+  const headers=Object.assign({},opts.headers||{});const t=token();if(t)headers["X-Agent-Token"]=t;
   const r=await fetch(path,Object.assign({},opts,{headers}));
   if(r.status===401||r.status===503&&!t){const v=prompt("Ievadi PACIK AI Agent piekļuves atslēgu:");if(v){try{sessionStorage.setItem("agentToken",v)}catch(e){}return api(path,opts)}}
   if(!r.ok){let d;try{d=(await r.json()).detail}catch(e){}throw new Error(typeof d==="string"?d:("Kļūda "+r.status))}

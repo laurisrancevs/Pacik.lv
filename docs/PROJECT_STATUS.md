@@ -8,6 +8,7 @@ Last updated: 2026-12-06.
 |---|---|---|
 | `pacik-address-api` (site + API) | `main` HEAD (see `git log`; the revision is set by the Cloud Build trigger) | 2 vCPU, 6 GiB, min 0 / max 20 instances, CPU throttled (resized 2026-12-06; ~2.4 GB used after start, cold start ~45 s) |
 | `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
+| `pacik-ai-agent` (private agent tool, IAM + key; see `ai-agent/README.md`) | branch `feature/pacik-ai-agent`, manual deploy | 1 vCPU, 512 MiB, min 0 / max 1 |
 
 Firestore: the site uses database `pacik-eu` (europe-west1), whose rules release is `cloud.firestore/pacik-eu`
 (ruleset `f10ba063-8563-4633-bff2-7e31e16caa03`). The old US `(default)` database (release `cloud.firestore`) → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`

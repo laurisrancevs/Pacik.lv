@@ -25,6 +25,7 @@ Domains owned: `pacik.lv`, `parcik.lv`. Grammatically correct Latvian is "par ci
 - Google Cloud project `pacik-lv` (number `581028202745`), region `europe-west1`.
 - Cloud Run service `pacik-address-api`: https://pacik-address-api-581028202745.europe-west1.run.app (also serves the current single-page website).
 - Cloud Storage bucket `pacik-lv-address-data`.
+- PACIK AI Agent (since 2026-12-08): Cloud Run `pacik-ai-agent` (private, IAM + `agent-api-token`), data in `gs://pacik-lv-ai-agent-private`, code in `ai-agent/`, progress in `PROGRESS.md`. Deployed manually, not by push.
 - Cloud Run Job `pacik-cadastre-index` (had historical failed runs; check the latest executions before treating errors as current).
 - Developer Connect link to GitHub and Artifact Registry in `europe-west1` were set up earlier; check they still work.
 - Backend is Python (Uvicorn was used); confirm the actual framework in the repo.

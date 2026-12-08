@@ -33,7 +33,7 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 
 ### Tests run
 
-- `ai-agent/tests/test_agent.py`: 32 passed (unit, pipeline, scoring, sources with a fake Firestore, API with the token).
+- `ai-agent/tests/test_agent.py`: 32 passed (GitHub Actions green as well) (unit, pipeline, scoring, sources with a fake Firestore, API with the token).
 - Live: the demo CSV was imported against the real PACIK valuation API. Results:
   - The apartment and house got values.
   - The made-up land address correctly returned "address not found".
@@ -42,10 +42,27 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
   - Recording a call outcome rescored the lead (80 → 90).
   - No console errors.
 
+### Deployed 2026-12-08 (verified)
+
+- Cloud Run `pacik-ai-agent`, revision `pacik-ai-agent-00002-rdj`. Details in `ai-agent/README.md`.
+- New private bucket `gs://pacik-lv-ai-agent-private` and secret `agent-api-token`.
+- The existing service account `id-pacik-ai-agent` was given least-privilege roles.
+- The Cloud Build service account got `objectViewer` on `run-sources-pacik-lv-europe-west1`, which `--source` deploys need.
+- Access checks:
+  - no Google login → 403;
+  - login without the key → 401;
+  - login with the key → 200;
+  - the same through `gcloud run services proxy`.
+- Real PACIK.LV leads imported:
+  - 14 submissions → 8 properties (6 repeat submissions linked);
+  - priority: 1 HOT (owner said "sell soon"), 7 COLD;
+  - valuations: 5 valued, 1 address not found, 1 too few deals, 1 non-residential building.
+- After the redeploy the data was reloaded from Cloud Storage, so persistence works.
+
 ### Not done / open
 
-- **Not deployed.** The Cloud Run service `pacik-ai-agent` is prepared but not created.
-- PACIK.LV submissions import: the code is tested with a fake Firestore. It has not been run against production Firestore yet. It needs the service account's read access.
+- **Retention:** the agent DB keeps a copy of PACIK.LV lead contacts, and the monthly 24-month retention job does not cover it yet. Add the agent DB to `retention.py` or to an agent-side job.
+- The PACIK.LV import runs only on demand (button or API), not on a schedule.
 - Commission rate: the owner should confirm it (3% assumed).
 - No real listing feed. The system needs a legal source, such as a partner agreement or a portal API.
 
@@ -58,7 +75,7 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 
 ## Next tasks (phase 2)
 
-1. Deploy `pacik-ai-agent` and import the real PACIK.LV leads.
+1. Retention for the agent DB; scheduled PACIK.LV import.
 2. Pipedrive: duplicate check and lead creation after the agent approves (test pipeline first).
 3. Telegram daily plan at 07:00 Riga time (Cloud Scheduler → `/internal/daily-plan`).
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
