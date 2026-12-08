@@ -52,9 +52,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}main,.panel,.row>div{min-width:0
 <aside class="drawer" id="drawer"></aside>
 <script>
 "use strict";
-const TABS=[["dash","Pārskats"],["plan","Rīta plāns"],["crm","CRM"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["insights","Analītika"],["sources","Datu avoti un imports"]];
+const TABS=[["dash","Pārskats"],["plan","Rīta plāns"],["crm","CRM"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["monitor","Monitorings"],["insights","Analītika"],["sources","Datu avoti un imports"]];
 const TYPE={apartment:"Dzīvoklis",house:"Māja",land:"Zeme"};
 const SELLER={owner:"Īpašnieks",agent:"Aģents",unknown:"Nezināms"};
+const SCLASS={OWNER_CONFIRMED:"Īpašnieks (apstiprināts)",OWNER_LIKELY:"Iespējams īpašnieks",AGENT_CONFIRMED:"Mākleris / aģentūra (apstiprināts)",AGENT_LIKELY:"Iespējams mākleris",UNKNOWN:"Pārdevējs nav noteikts"};
+const sellerLabel=c=>c.seller_class?SCLASS[c.seller_class]||c.seller_class:SELLER[c.seller_type]||"";
 const OUTCOMES={called:"Zvanīju",no_answer:"Neatbildēja",callback:"Piezvanīt vēlāk",interested:"Ieinteresēts",meeting:"Tikšanās norunāta",not_interested:"Nav ieinteresēts",has_agent:"Jau ar aģentu",signed:"Līgums noslēgts",ignored:"Ignorēt"};
 const STAT={created:"jauni",updated:"atjaunināti",skipped:"izlaisti",price_changes:"cenu izmaiņas",duplicates:"dublikāti",relisted:"atkārtoti publicēti",removed:"noņemti"};
 let tab="dash";
@@ -76,7 +78,7 @@ function row(c){
   const p=c.priority||"COLD";const drop=c.price_drop_pct>0?`<span class="tag drop">−${(c.price_drop_pct*100).toFixed(0)}%</span>`:"";
   return `<div class="row" data-id="${c.id}"><div class="score ${p}">${c.score??"–"}</div>
   <div><div><b>${esc(c.address||c.city)}</b></div>
-  <div class="small muted">${TYPE[c.property_type]||""} · ${c.area?c.area+" m²":c.land_area?c.land_area+" m² zeme":""}${c.rooms?" · "+c.rooms+" ist.":""} · ${esc(SELLER[c.seller_type]||"")} · ${c.days_on_market} d. tirgū</div>
+  <div class="small muted">${TYPE[c.property_type]||""} · ${c.area?c.area+" m²":c.land_area?c.land_area+" m² zeme":""}${c.rooms?" · "+c.rooms+" ist.":""} · ${esc(sellerLabel(c))} · ${c.days_on_market} d. tirgū</div>
   <div>${c.is_demo?'<span class="tag demo">DEMO — nav reāli dati</span>':""}${drop}${c.times_relisted?'<span class="tag">atkārtoti publicēts</span>':""}<span class="tag">${esc(c.source)}</span>${c.contact_outcome?`<span class="tag">${esc(OUTCOMES[c.contact_outcome])}</span>`:""}</div>
   <div class="small">${esc(c.next_action||"")}</div></div>
   <div class="price">${eur(c.price)}<div class="small muted">${c.valuation&&c.valuation.status==="ok"?"Vērt. "+eur(c.valuation.estimated_value)+" ("+pct(c.price_vs_value)+")":""}</div><div class="small muted">Kom. ${eur(c.commission_eur)}</div></div></div>`;
@@ -95,7 +97,7 @@ async function render(){
     }else if(tab==="plan"){
       const [st,p]=await Promise.all([api("/api/v1/telegram/status"),api("/api/v1/daily-plan")]);
       m.innerHTML=`<div class="panel"><h2>Telegram</h2>
-      <p class="small">${!st.bot_configured?"Bots vēl nav pievienots — skat. instrukciju ai-agent/README.md (Telegram).":st.linked?'<span class="pos">Savienots.</span> Plāns tiek sūtīts katru dienu plkst. 07:00.':"Bots pievienots, bet Tavs Telegram vēl nav savienots."}</p>
+      <p class="small">${!st.bot_configured?"Bots vēl nav pievienots — skat. instrukciju ai-agent/README.md (Telegram).":st.linked?'<span class="pos">Savienots.</span> Plāns tiek sūtīts katru dienu plkst. 08:00 (vakara kopsavilkums 20:00).':"Bots pievienots, bet Tavs Telegram vēl nav savienots."}</p>
       <div class="filters">${st.bot_configured&&!st.linked?'<button class="btn primary" id="tl">Savienot Telegram</button><button class="btn" id="tc">Esmu nospiedis Start</button>':""}${st.linked?'<button class="btn primary" id="ts">Nosūtīt plānu tagad</button><button class="btn" id="tu">Atvienot</button>':""}</div><p class="small" id="tmsg"></p></div>
       <div class="panel"><h2>Šodienas plāns (priekšskatījums)</h2>${p.messages.map(x=>`<div style="white-space:pre-wrap;border-bottom:1px solid var(--line);padding:8px 0">${x}</div>`).join("")}</div>`;
       const msg=t=>document.getElementById("tmsg").textContent=t;
@@ -117,6 +119,19 @@ async function render(){
       <h2>Vēsture</h2>${done.map(box).join("")||'<p class="muted">Vēl nav.</p>'}`;
       m.querySelectorAll("[data-ap]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/v1/crm/actions/${b.dataset.ap}/approve`,{method:"POST"});render()}catch(e){alert(e.message);b.disabled=false}});
       m.querySelectorAll("[data-rj]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/crm/actions/${b.dataset.rj}/reject`,{method:"POST"});render()});
+    }else if(tab==="monitor"){
+      const [st,rv]=await Promise.all([api("/api/v1/monitor/status"),api("/api/v1/sellers/review?seller_class=AGENT_LIKELY&limit=50")]);
+      const SEG={1:"Centra dzīvokļi",2:"Mājas Rīgā",3:"Mājas Pierīgā",4:"Jūrmala, rindu mājas, jaunie projekti",5:"Citi"};
+      const loc=t=>t?new Date(t).toLocaleString("lv-LV",{timeZone:"Europe/Riga"}):"—";
+      const down=st.minutes_since_read==null||st.minutes_since_read>15;
+      m.innerHTML=`<div class="notice">${down?`<b>ss.com nav nolasīts ${st.minutes_since_read??"?"} min.</b> Monitorings strādā tikai, kad dators ir ieslēgts (ss.com bloķē Google mākoni).`:`<span class="pos">Monitorings strādā.</span> Pēdējā nolasīšana pirms ${st.minutes_since_read} min.`}${st.paused?" Paziņojumi apturēti (/resume Telegram).":""}</div>
+      <div class="kpis">${[["Jauni šodien",st.new_total],["Paziņojumi",st.alerts],["Nolasītas lapas",st.pages_read],["AI analīzes",st.ai_calls],["AI izmaksas, USD",st.ai_usd.toFixed(2)],["Iespējami izlaisti",st.gaps]].map(([l,n])=>`<div class="kpi"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}</div>
+      <div class="panel"><h2>Šodien pēc segmenta</h2><table>${Object.entries(st.new_by_segment).sort().map(([k,n])=>`<tr><td>${esc(SEG[k]||k)}</td><td>${n}</td></tr>`).join("")||'<tr><td class="muted">Vēl nav.</td></tr>'}</table>
+      <h3>Pārdevēji</h3><table>${Object.entries(st.seller_classes).map(([k,n])=>`<tr><td>${esc(SCLASS[k]||k)}</td><td>${n}</td></tr>`).join("")}</table></div>
+      <div class="panel"><h2>Sludinājumu plūsmas</h2><table><tr><th>Plūsma</th><th>Nolasīta</th><th>Ieraksti</th><th>Iespējami izlaisti</th></tr>${Object.entries(st.feeds).sort().map(([k,f])=>`<tr><td class="small">${esc(k)}</td><td class="small">${loc(f.read_at)}</td><td>${f.items??""}</td><td>${f.gaps||0}</td></tr>`).join("")}</table></div>
+      <div class="panel"><h2>Pārbaudīt: iespējami mākleri (${rv.length})</h2><p class="small muted">Šie nav pilnīgi droši. Atver un, ja tas ir īpašnieks, labo kartītē ar pogu “Īpašnieks”.</p>
+      ${rv.length?`<table>${rv.map(x=>`<tr class="rv" data-id="${x.id}" style="cursor:pointer"><td><b>${esc(x.address)}</b><div class="small muted">${esc(x.segment||"")}</div></td><td class="small">${(x.reasons||[]).map(esc).join("; ")}</td></tr>`).join("")}</table>`:'<p class="muted">Nav.</p>'}</div>`;
+      m.querySelectorAll(".rv").forEach(r=>r.onclick=()=>openCard(r.dataset.id));
     }else if(tab==="insights"){
       const [u,w,o]=await Promise.all([api("/api/v1/ai/usage"),api("/api/v1/scoring/weights"),api("/api/v1/insights/outcomes")]);
       const pctf=x=>x===null||x===undefined?"—":Math.round(x*100)+" %";
@@ -188,7 +203,8 @@ async function openCard(id){
   <div class="panel"><h2>Īpašums</h2><dl>
   <dt>Tips</dt><dd>${TYPE[c.property_type]}</dd><dt>Platība</dt><dd>${c.area??"—"} m²${c.land_area?" · zeme "+c.land_area+" m²":""}</dd>
   <dt>Istabas / stāvs</dt><dd>${c.rooms??"—"} / ${c.floor??"—"}</dd><dt>Cena</dt><dd>${eur(c.price)}${c.price_per_m2?" ("+eur(c.price_per_m2)+"/m²)":""}</dd>
-  <dt>Tirgū</dt><dd>${c.days_on_market} dienas (kopš ${esc(c.first_seen)})</dd><dt>Pārdevējs</dt><dd>${esc(SELLER[c.seller_type])} ${c.seller_confidence?"("+Math.round(c.seller_confidence*100)+" %)":""}<div class="small muted">${(c.seller_evidence||[]).map(esc).join("; ")}</div></dd>
+  <dt>Tirgū</dt><dd>${c.days_on_market} dienas (kopš ${esc(c.first_seen)})</dd><dt>Pārdevējs</dt><dd><b>${esc(sellerLabel(c))}</b>${c.seller_class_manual?' <span class="tag">labots manuāli</span>':""}<div class="small muted">${((c.seller_class?c.seller_reasons:c.seller_evidence)||[]).map(esc).join("; ")}</div>
+  ${c.source==="ss_com"?`<div class="filters" style="margin-top:4px"><span class="small muted">Ja filtrs kļūdās:</span><button class="btn" data-sc="OWNER_CONFIRMED">Īpašnieks</button><button class="btn" data-sc="AGENT_CONFIRMED">Mākleris</button></div>`:""}</dd>
   <dt>Avots</dt><dd>${esc(c.source)} ${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">atvērt</a>`:""}</dd>
   <dt>Pot. komisija</dt><dd>${eur(c.commission_eur)} <span class="small muted">(${(c.commission_rate*100).toFixed(1)} %, pieņēmums)</span></dd></dl>
   ${c.page&&c.page.description?`<details><summary class="small">Pilns sludinājuma teksts (nolasīts ${esc((c.page.fetched_at||"").slice(0,10))}, ${c.page.checks}x; ${c.page.photo_count} foto${c.page.views?", "+c.page.views+" skatījumi":""})</summary><p class="small" style="white-space:pre-wrap">${esc(c.page.description)}</p></details>`:(c.description?`<p class="small">${esc(c.description)}</p>`:"")}
@@ -205,6 +221,7 @@ async function openCard(id){
   document.getElementById("cl").onclick=()=>d.classList.remove("open");
   crmPanel(c);
   const sb=document.getElementById("stratbtn");if(sb)sb.onclick=async()=>{sb.disabled=true;sb.textContent="Gatavo… (līdz 1 min)";try{await api(`/api/v1/leads/${id}/strategy`,{method:"POST"});openCard(id)}catch(e){alert(e.message);sb.disabled=false}};
+  d.querySelectorAll("[data-sc]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/v1/leads/${id}/seller`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seller_class:b.dataset.sc})});openCard(id);render()}catch(e){alert(e.message);b.disabled=false}});
   d.querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/leads/${id}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcome:b.dataset.o,notes:document.getElementById("notes").value||null})});openCard(id);render()});
 }
 async function crmPanel(c){

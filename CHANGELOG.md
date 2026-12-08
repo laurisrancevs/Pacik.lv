@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- PACIK AI Agent: dashboard tab "Monitorings" (PC status, feeds, today's numbers, review list of likely agents); owner/agent correction buttons on the lead card; locked service start-up (fixes a double migration on cold start); monthly cost estimate in PROGRESS.md.
 - PACIK AI Agent: owner/agency filter — five seller classes with reasons, ss.com company block ("Uzņēmums", logo, WWW) read on the owner's PC as yes/no signals, learned agency names, photo watermarks via Gemini; agencies never reach Telegram, likely agents go to a review list (/parbaude).
 - PACIK AI Agent: 24/7 ss.com monitor — priority segments (central Riga flats, Riga and Pierīga houses), feeds every 2 minutes, instant two-stage Telegram alerts with photo, Telegram commands (/new, /centrs, /majas, /hot, …), 08:00 plan and 20:00 summary, watchdog when the PC stops sending.
 - PACIK AI Agent phase 3: full ss.com listing pages read from the owner's PC, Gemini photo/text analysis and Latvian call plans (cached, budget-capped), Lead Score v2 (owner's points table, editable weights), Telegram cards with outcome buttons, 7/14/30/60/90-day re-checks, outcome analytics with weight suggestions, "brokers don't call" → do not contact.

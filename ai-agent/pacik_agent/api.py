@@ -9,6 +9,7 @@ run without a token, so a misconfigured deployment fails closed.
 import hmac
 import logging
 import os
+import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
@@ -30,24 +31,30 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="PACIK AI Agent", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
 _state: dict = {}
+_init_lock = threading.Lock()
 
 
 def service() -> AgentService:
-    if "service" not in _state:
+    if "service" in _state:
+        return _state["service"]
+    with _init_lock:  # two first requests must not open and migrate the store twice
+        if "service" in _state:
+            return _state["service"]
         store = open_store()
         valuer = None if os.environ.get("AGENT_DISABLE_VALUATION") == "1" else PacikValuationClient()
-        _state["service"] = AgentService(store, valuer)
-        segments.assign(store, _state["service"].tenant)  # listings stored before segments existed
+        svc = AgentService(store, valuer)
+        segments.assign(store, svc.tenant)  # listings stored before segments existed
         from . import sellers
-        tenant = _state["service"].tenant
+        tenant = svc.tenant
         rules_changed = telegram.get_setting(store, tenant, "seller_rules_version") != sellers.RULES_VERSION
         for row in store.query("SELECT id FROM listings WHERE source='ss_com' AND status='active'"
                                + ("" if rules_changed else " AND seller_class IS NULL")):
             sellers.apply(store, tenant, row["id"])  # new listings, or all of them after a rules change
         if rules_changed:
             telegram.set_setting(store, tenant, "seller_rules_version", sellers.RULES_VERSION)
-            _state["service"].rescore(None, value=False)
-    return _state["service"]
+            svc.rescore(None, value=False)
+        _state["service"] = svc  # published only when fully ready
+        return svc
 
 
 def require_token(authorization: str | None = Header(default=None),

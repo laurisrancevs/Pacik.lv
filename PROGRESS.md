@@ -234,6 +234,26 @@ Revision `pacik-ai-agent-00020-4vz`. Tests: 92 passed.
 
 **Owner action needed:** copy the new `sscom_uploader.py` to `%LOCALAPPDATA%\PACIK`. The old copy sends pages without the company signals, so its adverts stay UNKNOWN (announced with a warning) instead of being filtered.
 
+## 2026-12-08 — Phase 3d: dashboard for the monitor and filter
+
+- Lead card shows the seller class with its reasons and two buttons, "Īpašnieks" / "Mākleris", to correct the filter (manual class always wins; `POST /api/v1/leads/{id}/seller`).
+- New tab "Monitorings": whether the PC is sending, today's new adverts by segment and seller class, alerts, pages, AI cost, per-feed read times and gaps, and the "iespējams mākleris" review list.
+- Fix: two first requests after a cold start could open and migrate the database twice ("duplicate column"); service start-up is now locked.
+
+Monthly running cost after the promo credits end (2026-12-16), estimate:
+
+| Item | Assumption | USD / month |
+|---|---|---:|
+| Gemini (Vertex AI) | today 82 analyses = $0.38; caps 80 analyses + 25 call plans a day, hard cap | 12–18 (max 25) |
+| Cloud Run `pacik-ai-agent` | ~70k short requests (Telegram poll every minute, PC uploads every 2 min, imports); request-based billing, min 0 instances; free tier shared with the website service | 0–5 |
+| Cloud Scheduler | 6 jobs, 3 free | 0.30 |
+| Cloud Storage | small DB file, ~60k writes | < 1 |
+| **Total** | | **≈ 13–25, max ~30** |
+
+Not measured from billing data yet; check the first full month in the billing console.
+
+Revision `pacik-ai-agent-00021-dcd`. Tests: 92 passed. Checked live: /health, /api/v1/monitor/status, /api/v1/sellers/review return 200; dashboard tab and card buttons checked in the local preview.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
