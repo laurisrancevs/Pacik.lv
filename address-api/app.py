@@ -489,7 +489,7 @@ def short_restriction(name: str) -> str:
     text = (name or "").casefold()
     zone = "aizsargjosl" in text or "aizsardzības zon" in text
     if "unesco" in text:
-        return "UNESCO pasaules mantojuma " + ("aizsardzības zonā" if zone else "objekts")
+        return "UNESCO pasaules mantojuma " + ("aizsardzības zonā" if zone else "teritorijā")
     if "kultūras pieminek" in text:
         return "Kultūras pieminekļa aizsardzības zonā" if zone else "Kultūras piemineklis"
     if "applūst" in text or "plūdu" in text:
