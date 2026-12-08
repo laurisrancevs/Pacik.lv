@@ -34,11 +34,11 @@ def test_word_start_not_substring():
     assert not any("Riņņi" in a or "Aivari" in a or "Rīgas iela 5" in a for a in found)
     assert found == ["Miera iela 1, Rīga, LV-1001", "Miera iela 10, Rīga, LV-1001",
                      "Miera iela 2, Tukums, Tukuma nov., LV-3101",
-                     "\"Miera ceļš A\", Mārupes pag., Mārupes nov., LV-2167",
-                     "\"Miera\", Kocēnu pag., Valmieras nov., LV-4220"]
+                     "\"Miera\", Kocēnu pag., Valmieras nov., LV-4220",
+                     "\"Miera ceļš A\", Mārupes pag., Mārupes nov., LV-2167"]
     assert "Mierkalna iela 4, Rīga, LV-1001" not in addresses("Miera")
-    assert addresses("Mier")[-2:] == ["\"Miera ceļš A\", Mārupes pag., Mārupes nov., LV-2167",
-                                      "\"Miera\", Kocēnu pag., Valmieras nov., LV-4220"]
+    assert addresses("Mier")[-2:] == ["\"Miera\", Kocēnu pag., Valmieras nov., LV-4220",
+                                      "\"Miera ceļš A\", Mārupes pag., Mārupes nov., LV-2167"]
 
 
 def test_house_number_in_natural_order():
@@ -78,3 +78,32 @@ def test_speed_on_register_size():
     assert len(index.search("iela12 iela 1")) == 10
     index.search("pilseta")
     assert time.perf_counter() - start < 3
+
+
+def test_flat_number_is_dropped():
+    from address_search import strip_flat
+    assert strip_flat("Brīvības iela 95-23") == "Brīvības iela 95"
+    assert strip_flat("Brīvības iela 95 - 23, Rīga") == "Brīvības iela 95, Rīga"
+    assert strip_flat("Miera iela 12 dz. 5") == "Miera iela 12"
+    assert strip_flat("Miera iela 12, dzīvoklis 5") == "Miera iela 12"
+    assert strip_flat("Purvciema iela 44 k-2") == "Purvciema iela 44 k-2"
+    assert addresses("Brīvības iela 95-23") == ["Brīvības iela 95 - 23, Rīga, LV-1001"]
+    assert addresses("miera iela 1 dz 7")[0] == "Miera iela 1, Rīga, LV-1001"
+
+
+def test_unknown_house_falls_back_to_street():
+    assert addresses("Miera iela 999")[0] == "Miera iela 1, Rīga, LV-1001"
+    assert addresses("Miera iela 1/3")[0] == "Miera iela 1, Rīga, LV-1001"
+    assert addresses("xyzzy") == []
+
+
+def test_exact_house_before_longer_numbers():
+    rows = [{"STD": a} for a in ["Lāčplēša iela 120, Rīga, LV-1003", "Lāčplēša iela 12, Aizkraukle, LV-5101",
+                                 "Lāčplēša iela 12, Rīga, LV-1010"]]
+    assert addresses("Lāčplēša 12", rows) == ["Lāčplēša iela 12, Rīga, LV-1010", "Lāčplēša iela 12, Aizkraukle, LV-5101",
+                                              "Lāčplēša iela 120, Rīga, LV-1003"]
+
+
+def test_main_house_before_its_blocks():
+    rows = [{"STD": a} for a in ["Dzirnavu iela 55 k-2, Rīga, LV-1010", "Dzirnavu iela 55, Rīga, LV-1010"]]
+    assert addresses("Dzirnavu iela 55", rows) == ["Dzirnavu iela 55, Rīga, LV-1010", "Dzirnavu iela 55 k-2, Rīga, LV-1010"]

@@ -11,6 +11,10 @@ street addresses before named properties in quotes ("Miera", ... pag.), Rīga (m
 other towns, then natural order
 (house 2 before house 10), then the shorter address.
 
+The register lists buildings, not flats: an apartment number ("95-23", "95 dz. 23") is dropped.
+When nothing matches, trailing words are dropped one by one ("Lāčplēša iela 12/14" -> "Lāčplēša
+iela 12"), so the user still gets the nearest addresses instead of an empty list.
+
 Ranks 0 and 1 are prefix ranges of a sorted key list (binary search); the slow full scan for rank 2
 only runs when they find nothing.
 """
@@ -22,6 +26,19 @@ import unicodedata
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 _LATVIAN = str.maketrans("āčēģīķļņōŗšūž", "acegiklnorsuz")
 _NUMBER = re.compile(r"\d+")
+# "95-23", "95 - 23", "12a-5" (not "125 k-1": a building block) and "dz. 5", "dzīv 5", "dzīvoklis 5".
+_FLAT_DASH = re.compile(r"\b(\d+(?:(?!k)[a-z])?)\s*-\s*\d+[a-z]?\b", re.IGNORECASE)
+_FLAT_WORD = re.compile(r",?\s*\b(?:dz|dzīv|dziv|dzīvoklis|dzivoklis|apt|flat)\b\.?\s*\d+[a-z]?\b", re.IGNORECASE)
+
+
+def strip_flat(query):
+    return re.sub(r"\s+", " ", _FLAT_WORD.sub(" ", _FLAT_DASH.sub(r"\1", query or ""))).strip(" ,")
+
+
+def _house(address):
+    """First number of the street part: 'Purvciema iela 44 k-2, Rīga' -> '44'."""
+    match = _NUMBER.search((address or "").split(",", 1)[0])
+    return match.group() if match else None
 
 
 def _natural(key):
@@ -53,18 +70,28 @@ class AddressSearch:
         return start, bisect.bisect_left(self._keys, prefix + "￿", start)
 
     def search(self, query, limit=10):
-        words = fold(query).split()
-        if not words:
-            return []
+        words = fold(strip_flat(query)).split()
+        scan = True  # the slow full scan only for the query as typed, not for every shortened retry
+        while words:
+            found = self._search(words, limit, scan)
+            if found:
+                return found
+            words, scan = words[:-1], False
+        return []
+
+    def _search(self, words, limit, scan):
         needles = [" " + word for word in words]
         whole = " " + " ".join(words)
         rest = needles[1:]
         last_word = " " + words[-1] + " "
 
         def order(rank, key, length, address, code):
-            partial = len(words) == 1 and last_word not in key + " "
+            if words[-1].isdigit():
+                partial = _house(address) != words[-1]  # house 12 before 120, 121, ...
+            else:
+                partial = len(words) == 1 and last_word not in key + " "
             return (rank, not (key + " ").startswith(whole + " "), partial, address.startswith('"'), ", Rīga, " not in address + ", ",
-                    _natural(key), length, address, code)
+                    _natural(fold(address.split(",", 1)[0])), _natural(key), length, address, code)
 
         start, end = self._prefix_range(needles[0])
         exact_start, exact_end = self._prefix_range(whole)
@@ -76,7 +103,7 @@ class AddressSearch:
                     yield order(0 if exact_start <= i < exact_end else 1, key, length, address, code)
 
         found = heapq.nsmallest(limit, ranked())
-        if not found:
+        if not found and scan:
             def anywhere():
                 for key, length, address, code in self._items:
                     if all(needle in key for needle in needles):

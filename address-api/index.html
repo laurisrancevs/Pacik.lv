@@ -34,7 +34,7 @@ background-color:#071b2c}
 .hero-inner{max-width:1240px;margin:auto;padding:70px 30px 68px;position:relative;z-index:4}.hero-content{max-width:760px}.pill{display:inline-flex;gap:9px;align-items:center;border:1px solid rgba(69,215,194,.55);border-radius:999px;padding:9px 15px;color:#eef;font-size:13px;background:rgba(6,30,43,.32)}.pill b{color:var(--teal)}
 .hero h1{font-size:58px;line-height:1.02;letter-spacing:-.045em;margin:24px 0 14px;max-width:790px;text-shadow:0 2px 20px rgba(0,0,0,.18)}.accent{color:var(--teal)}.lead{font-size:23px;line-height:1.35;margin:0 0 30px;max-width:610px}.mini-benefits{display:flex;gap:28px;margin:28px 0}.mini{display:flex;gap:11px;align-items:center}.ico{width:44px;height:44px;border-radius:50%;background:rgba(18,191,168,.18);display:grid;place-items:center;color:var(--teal);font-size:22px}.mini strong{display:block;font-size:13px}.mini span{font-size:11px;color:#dbe5ea}
 .searchbar{max-width:720px;background:#fff;padding:8px;border-radius:14px;display:flex;box-shadow:0 18px 45px rgba(0,0,0,.22);position:relative}.searchbar input{flex:1;border:0;outline:0;padding:15px 16px;font-size:15px;min-width:0}.searchbar button{border:0;background:linear-gradient(135deg,var(--teal2),#37c9b8);color:#fff;border-radius:10px;padding:0 30px;font-weight:800;font-size:15px;cursor:pointer}.hint{font-size:12px;font-style:italic;margin:14px 0 0 120px;color:#fff}
-#addressSuggestions{position:absolute;left:8px;right:205px;top:64px;z-index:20;max-height:240px;overflow:auto;border-radius:10px;box-shadow:0 12px 35px rgba(0,0,0,.18)}#addressSuggestions>div{background:#fff;color:var(--ink);padding:12px 15px;border-bottom:1px solid #edf0f2;cursor:pointer;font-size:14px}#addressSuggestions>div:hover{background:#effbf8}
+#addressSuggestions{position:absolute;left:8px;right:205px;top:64px;z-index:20;max-height:240px;overflow:auto;border-radius:10px;box-shadow:0 12px 35px rgba(0,0,0,.18)}#addressSuggestions>div{background:#fff;color:var(--ink);padding:12px 15px;border-bottom:1px solid #edf0f2;cursor:pointer;font-size:14px}#addressSuggestions>div:hover{background:#effbf8}#addressSuggestions>div.suggestion-note,#addressSuggestions>div.suggestion-note:hover{cursor:default;color:var(--muted);background:#fff}
 .section{padding:64px 28px}.wrap{max-width:1180px;margin:auto}.section h2{text-align:center;font-size:34px;letter-spacing:-.035em;margin:0 0 42px}.section h2 b{color:var(--teal2)}
 .features{display:grid;grid-template-columns:repeat(4,1fr);gap:30px;text-align:center}.feature .round{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;background:linear-gradient(145deg,#e9fbf7,#f7fffd);border:1px solid #dff5f0;display:grid;place-items:center;font-size:28px;color:#09263b}.feature h3{font-size:16px;margin:0 0 7px}.feature p{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
 .consult{margin-top:44px;background:linear-gradient(90deg,#e9fbf7,#f6fffd);border-radius:13px;padding:20px 28px;display:flex;align-items:center;gap:18px}.consult .copy{flex:1}.consult strong{display:block;margin-bottom:5px}.consult span{font-size:13px;color:var(--muted)}.consult a{border:1px solid var(--ink);border-radius:12px;padding:13px 22px;text-decoration:none;color:var(--ink);font-weight:750;font-size:13px}
@@ -209,17 +209,26 @@ const addressInput = document.getElementById("address");
 const addressSuggestions = document.getElementById("addressSuggestions");
 const pacikState = { submissionId: null, valuation: null, saleAnswered: false, consultationRequested: false };
 
-addressInput.addEventListener("input", async function () {
+// Only the answer to the latest keystroke may fill the list (a slower, older answer is ignored).
+let addressSearchSeq = 0, addressSearchTimer = null;
+addressInput.addEventListener("input", function () {
     const query = this.value.trim();
+    const seq = ++addressSearchSeq;
+    clearTimeout(addressSearchTimer);
     if (query.length < 3) {
         addressSuggestions.innerHTML = "";
         return;
     }
+    addressSearchTimer = setTimeout(() => searchAddress(query, seq), 150);
+});
+async function searchAddress(query, seq) {
     try {
         const response = await fetch(PACIK_API + "/search?q=" + encodeURIComponent(query));
         const data = await response.json();
+        if (seq !== addressSearchSeq) return;
         addressSuggestions.innerHTML = "";
-        (data.results || []).forEach(item => {
+        const results = data.results || [];
+        results.forEach(item => {
             const div = document.createElement("div");
             div.textContent = item.address;
             div.onclick = function () {
@@ -228,10 +237,16 @@ addressInput.addEventListener("input", async function () {
             };
             addressSuggestions.appendChild(div);
         });
+        if (!results.length) {
+            const note = document.createElement("div");
+            note.className = "suggestion-note";
+            note.textContent = "Adrese nav atrasta. Ievadi ielu un mājas numuru, piem. „Brīvības iela 95”.";
+            addressSuggestions.appendChild(note);
+        }
     } catch (error) {
         console.error("Adrešu meklēšanas kļūda:", error);
     }
-});
+}
 
 // "Brīvības iela 100, Rīga, LV-1050"            -> street "Brīvības iela 100", city "Rīga"
 // "Rīgas iela 50, Limbaži, Limbažu nov., LV-4001" -> city "Limbaži"
