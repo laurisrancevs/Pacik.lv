@@ -71,6 +71,17 @@ The agent runs as its own Cloud Run service, `pacik-ai-agent` (europe-west1). It
 | Access key | Secret Manager `agent-api-token`, sent as the `X-Agent-Token` header |
 | Size | 1 vCPU, 512 MiB, min 0 / max **1** instance. Max 1 is required, because a second instance could overwrite the DB; a generation precondition makes such a write fail. |
 
+### Retention (GDPR)
+
+Cloud Scheduler job `pacik-agent-retention` runs at 03:30 Riga time on the 1st of each month. It calls `POST /internal/retention` with an OIDC token signed by `pacik-retention@`, the same account the website job uses. Only that account is accepted.
+
+It deletes:
+
+- listings with no activity (seen in a source, or a call outcome) for 24 months, except outcome "signed";
+- PACIK.LV leads that the website has already deleted from Firestore (by its retention or on request).
+
+If Firestore cannot be read, nothing is deleted on that run. See `pacik_agent/retention.py`.
+
 ### Open the dashboard
 
 ```powershell
@@ -86,7 +97,7 @@ Then open http://127.0.0.1:8091 and paste the key when asked. The key is kept on
 ### Redeploy
 
 ```powershell
-gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 --concurrency 20 --timeout 900 --service-account id-pacik-ai-agent@pacik-lv.iam.gserviceaccount.com --set-env-vars AGENT_DB_GCS=gs://pacik-lv-ai-agent-private/agent.db,FIRESTORE_DATABASE=pacik-eu,GOOGLE_CLOUD_PROJECT=pacik-lv --set-secrets AGENT_API_TOKEN=agent-api-token:latest
+gcloud run deploy pacik-ai-agent --source ai-agent --region europe-west1 --no-allow-unauthenticated --max-instances 1 --min-instances 0 --memory 512Mi --cpu 1 --concurrency 20 --timeout 900 --service-account id-pacik-ai-agent@pacik-lv.iam.gserviceaccount.com --set-env-vars AGENT_DB_GCS=gs://pacik-lv-ai-agent-private/agent.db,FIRESTORE_DATABASE=pacik-eu,GOOGLE_CLOUD_PROJECT=pacik-lv,RETENTION_INVOKER=pacik-retention@pacik-lv.iam.gserviceaccount.com,SERVICE_URL=https://pacik-ai-agent-581028202745.europe-west1.run.app --set-secrets AGENT_API_TOKEN=agent-api-token:latest
 ```
 
 A push does not deploy the agent. Deploy it manually with the command above.

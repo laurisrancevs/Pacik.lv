@@ -59,9 +59,15 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
   - valuations: 5 valued, 1 address not found, 1 too few deals, 1 non-residential building.
 - After the redeploy the data was reloaded from Cloud Storage, so persistence works.
 
+### Retention added 2026-12-08
+
+- `pacik_agent/retention.py` and the monthly Cloud Scheduler job `pacik-agent-retention` (1st of the month, 03:30 Riga).
+- It deletes data after 24 months without activity, and deletes leads the website has already deleted.
+- Clients (outcome "signed") are kept. If Firestore cannot be read, nothing is deleted.
+- Tests: 36 passed.
+
 ### Not done / open
 
-- **Retention:** the agent DB keeps a copy of PACIK.LV lead contacts, and the monthly 24-month retention job does not cover it yet. Add the agent DB to `retention.py` or to an agent-side job.
 - The PACIK.LV import runs only on demand (button or API), not on a schedule.
 - Commission rate: the owner should confirm it (3% assumed).
 - No real listing feed. The system needs a legal source, such as a partner agreement or a portal API.
@@ -75,7 +81,7 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 
 ## Next tasks (phase 2)
 
-1. Retention for the agent DB; scheduled PACIK.LV import.
+1. Scheduled PACIK.LV import.
 2. Pipedrive: duplicate check and lead creation after the agent approves (test pipeline first).
 3. Telegram daily plan at 07:00 Riga time (Cloud Scheduler → `/internal/daily-plan`).
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.

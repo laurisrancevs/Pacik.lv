@@ -335,3 +335,76 @@ def test_api_fails_closed_without_token_in_production(monkeypatch):
         assert TestClient(api.app).get("/api/v1/leads").status_code == 503
     finally:
         api._state.clear()
+
+
+# ------------------------------------------------------------ retention
+
+from datetime import datetime, timezone  # noqa: E402
+
+from pacik_agent import retention  # noqa: E402
+
+
+class _Snap:
+    def __init__(self, exists):
+        self.exists = exists
+
+
+class _RetDB:
+    def __init__(self, existing):
+        self.existing = existing
+
+    def collection(self, name):
+        db = self
+
+        class C:
+            def document(self, doc_id):
+                class D:
+                    def get(self):
+                        return _Snap(doc_id in db.existing)
+                return D()
+        return C()
+
+
+NOW = datetime(2029, 1, 1, tzinfo=timezone.utc)
+
+
+def test_retention_deletes_old_keeps_recent_and_clients(svc):
+    old = pipeline.ingest(svc.store, "default", rec(source_id="old", observed_at=date(2026, 1, 1)))
+    client = pipeline.ingest(svc.store, "default", rec(source_id="client", area=90, observed_at=date(2026, 1, 1)))
+    recent = pipeline.ingest(svc.store, "default", rec(source_id="new", area=70, observed_at=date(2028, 6, 1)))
+    with svc.store.tx() as conn:
+        conn.execute("UPDATE listings SET contact_outcome='signed' WHERE id=?", (client["listing_id"],))
+    dry = retention.run(svc.store, _RetDB(set()), now=NOW, dry_run=True)
+    assert dry["expired"] == 1 and dry["deleted"] == 0 and dry["kept_clients"] == 1
+    report = retention.run(svc.store, _RetDB(set()), now=NOW)
+    assert report["deleted"] == 1
+    ids = {r["id"] for r in svc.store.query("SELECT id FROM listings")}
+    assert ids == {client["listing_id"], recent["listing_id"]}
+    assert svc.store.one("SELECT COUNT(*) n FROM price_history WHERE listing_id=?", (old["listing_id"],))["n"] == 0
+    assert svc.store.one("SELECT COUNT(*) n FROM properties")["n"] == 2
+
+
+def test_retention_follows_website_deletion(svc):
+    kept = pipeline.ingest(svc.store, "default", rec(source="pacik_submissions", source_id="keep1234567",
+                                                    contact_allowed=True, contact_phone="20000000", price=None))
+    gone = pipeline.ingest(svc.store, "default", rec(source="pacik_submissions", source_id="gone1234567",
+                                                    area=80, contact_allowed=True, contact_phone="21111111",
+                                                    price=None))
+    report = retention.run(svc.store, _RetDB({"keep1234567"}), now=datetime.now(timezone.utc))
+    assert report["removed_at_source"] == 1 and report["firestore_checked"]
+    assert {r["id"] for r in svc.store.query("SELECT id FROM listings")} == {kept["listing_id"]}
+    assert gone["listing_id"] not in {r["id"] for r in svc.store.query("SELECT id FROM listings")}
+
+
+def test_retention_keeps_data_when_firestore_unreadable(svc):
+    pipeline.ingest(svc.store, "default", rec(source="pacik_submissions", source_id="x123456789", price=None))
+
+    class Broken:
+        def collection(self, name):
+            raise RuntimeError("down")
+    report = retention.run(svc.store, Broken(), now=datetime.now(timezone.utc))
+    assert report["deleted"] == 0 and report["firestore_error"] == "RuntimeError"
+
+
+def test_internal_retention_closed_without_config(client):
+    assert client.post("/internal/retention").status_code == 404

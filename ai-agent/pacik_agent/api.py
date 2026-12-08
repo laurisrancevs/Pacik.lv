@@ -11,11 +11,12 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
+from . import retention
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .service import AgentService
@@ -153,3 +154,32 @@ def rescore(value: bool = False, actor: str = Depends(require_token)):
     count = service().rescore(value=value)
     persist(service().store)
     return {"rescored": count}
+
+
+def verify_scheduler(request: Request):
+    """Only the configured Cloud Scheduler service account may call /internal/* (Google-signed OIDC)."""
+    invoker = os.environ.get("RETENTION_INVOKER")
+    service_url = os.environ.get("SERVICE_URL", "").rstrip("/")
+    if not invoker or not service_url:
+        raise HTTPException(404, "Not Found")
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise HTTPException(401, "Missing token")
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+    try:
+        claims = id_token.verify_oauth2_token(header[7:], google_requests.Request(),
+                                              audience=service_url + request.url.path)
+    except Exception:
+        raise HTTPException(401, "Invalid token")
+    if claims.get("email") != invoker or not claims.get("email_verified"):
+        raise HTTPException(403, "Forbidden")
+
+
+@app.post("/internal/retention", include_in_schema=False)
+def run_retention(request: Request, dry_run: bool = False):
+    verify_scheduler(request)
+    report = retention.run(service().store, dry_run=dry_run)
+    if not dry_run and report["deleted"]:
+        persist(service().store)
+    return report
