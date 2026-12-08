@@ -66,6 +66,10 @@ def service() -> AgentService:
         if telegram.get_setting(store, svc.tenant, "segments_version") != segments.VERSION:
             segments.assign(store, svc.tenant, [r["id"] for r in store.query(
                 "SELECT id FROM listings WHERE tenant_id=?", (svc.tenant,))])  # tiers changed
+            active = [r["id"] for r in store.query(  # the Lead Score reads the same rules (building era)
+                "SELECT id FROM listings WHERE tenant_id=? AND status='active'", (svc.tenant,))]
+            if active:
+                svc.rescore(active, value=False)
             telegram.set_setting(store, svc.tenant, "segments_version", segments.VERSION)
         segments.assign(store, svc.tenant)  # listings stored before segments existed
         from . import sellers

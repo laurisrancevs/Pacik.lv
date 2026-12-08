@@ -168,12 +168,14 @@ DEFAULT_WEIGHTS = {
     "long_on_market": 10,
     "motivation": 10,     # the seller's own words: "cena runājama", "steidzami", ...
     "register": 5,        # advert differs from the VZD cadastre (area, land, year): a reason to talk
+    "era": 10,            # flats: pre-war or Stalin-era building (owner's priority, 2026-12-08)
 }
 CRITERIA_LV = {
     "owner": "Īpašnieka sludinājums", "photos": "Vājas fotogrāfijas", "text": "Vājš apraksts",
     "freshness": "Jauns sludinājums", "price_vs_market": "Cena neatbilst tirgum", "price_drops": "Cenas samazinājumi",
     "long_on_market": "Ilgi tirgū", "motivation": "Pārdevēja norādīta motivācija",
     "register": "Sludinājums atšķiras no kadastra",
+    "era": "Pirmskara / Staļina laika māja",
 }
 BANDS_V2 = [(80, "ļoti augsta"), (65, "augsta"), (50, "vidēja"), (0, "zema")]
 # Call outcomes are applied after the table: they are facts about this lead, not advert traits.
@@ -268,6 +270,20 @@ def criteria_v2(listing: dict, metrics: dict, valuation: dict | None, page: dict
         out["register"] = (1.0, "; ".join(gaps)) if gaps else (0.0, "Sludinājums atbilst kadastra datiem")
     else:
         out["register"] = (None, "Kadastra dati nav piesaistīti")
+    if prop and prop.get("property_type") == "apartment":  # houses and land: criterion does not apply
+        from . import segments
+        options = json.loads(page["options_json"]) if page and page.get("options_json") else None
+        series = segments.series_from(listing.get("description"), options)
+        year = ((profile or {}).get("building") or {}).get("year") if (profile or {}).get("status") == "ok" else None
+        building = segments.era(series, year)
+        if building == "prewar":
+            out["era"] = (1.0, "Pirmskara māja" + (f" ({year}. g.)" if year and not series else ""))
+        elif building == "stalin":
+            out["era"] = (1.0, "Staļina laika māja" + (f" ({year}. g.)" if year and not series else ""))
+        elif building:
+            out["era"] = (0.0, f"Ēka: {series}" if series else f"Ēka celta {year}. g.")
+        else:
+            out["era"] = (None, "Mājas sērija nav zināma")
     return out
 
 

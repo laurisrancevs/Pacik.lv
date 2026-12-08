@@ -389,6 +389,12 @@ Order of work for a new advert:
 
 If an advert announced as owner later turns out to be an agency's, a silent correction follows. The owner can override any class: `POST /api/v1/leads/{id}/seller`; a manual class always wins. Pages read before the filter existed are read once more (`seller_check` in the work queue).
 
+## Owner's flat rules (since 2026-12-08)
+
+- **Not wanted:** flats on the 1st floor, and flats in Soviet standard-series blocks (ss.com "Sērija": 103., 104., 119., 316., 318., 467., 602., Hrušč., LT proj., M. ģim., Čehu pr.). These go to tier 6 with the label "Izslēgts — …": no alert, no AI, no profile.
+- **Priority:** pre-war ("P. kara") and Stalin-era ("Staļina") buildings, else judged by the VZD building year. They earn the Lead Score criterion `era` (10 points, flats only) and a label in the alert.
+- **Telegram bar for flats:** price > `FLAT_MIN_PRICE` (100 000 EUR) and Lead Score > `FLAT_MIN_SCORE` (30), in `alerts.py`. Houses and land are not limited.
+
 ## Property profile and report (since 2026-12-08)
 
 Owner's spec "papildu nekustamo īpašumu datu avotu integrācija".

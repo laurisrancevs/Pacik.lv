@@ -81,6 +81,17 @@ def stage2_ready(c: dict, now: datetime) -> bool:
     return bool(fetched and now - fetched > timedelta(minutes=STAGE2_WAIT_MIN))
 
 
+FLAT_MIN_PRICE = 100_000  # owner, 2026-12-08: flats go to Telegram only above 100 000 EUR ...
+FLAT_MIN_SCORE = 30       # ... and with a Lead Score above 30/100
+
+
+def wanted(c: dict | None) -> bool:
+    """Owner's Telegram filter for flats (houses and land are not limited)."""
+    if not c or c.get("property_type") != "apartment":
+        return bool(c)
+    return (c.get("price") or 0) > FLAT_MIN_PRICE and (c.get("score") or 0) > FLAT_MIN_SCORE
+
+
 def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, str, dict]]:
     """(key, kind, card); the key changes only when the event is new (e.g. a new lower price)."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -97,7 +108,9 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
             "AND (p.seller_signals_json IS NOT NULL OR p.page_status IS NOT NULL OR l.detected_at<=?) "
             "ORDER BY CASE l.seller_class WHEN 'OWNER_CONFIRMED' THEN 0 WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, "
             "l.segment, l.detected_at DESC", (tenant, since, since, waited)):
-        found[f"new:{row['id']}"] = (f"new:{row['id']}", "new", svc.card(row["id"]))
+        card = svc.card(row["id"])
+        if wanted(card):  # below the flat price/score bar: re-checked while new, as the score grows
+            found[f"new:{row['id']}"] = (f"new:{row['id']}", "new", card)
     for row in store.query(  # announced, then found to be an agency's: correct it once
             "SELECT a.listing_id FROM alerts_sent a JOIN listings l ON l.id=a.listing_id WHERE a.tenant_id=? "
             "AND a.kind='new' AND a.delivered=1 AND l.seller_type='agent' "
@@ -124,13 +137,13 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
             found[f"pacik:{c['id']}"] = (f"pacik:{c['id']}", "pacik", c)
     for c in svc.leads(min_score=65, limit=200, callable_only=True):
         guess = c["source"] == "ss_com" and (not c.get("page") or c.get("score_confidence") == "zema")
-        if c["priority"] == "HOT" and c["id"] not in two_stage and not guess \
+        if c["priority"] == "HOT" and c["id"] not in two_stage and not guess and wanted(c) \
                 and f"pacik:{c['id']}" not in found:
             found[f"hot:{c['id']}"] = (f"hot:{c['id']}", "hot", c)
     taken = {e[2]["id"] for e in found.values() if e[1] in ("pacik", "hot")}
     for c in svc.leads(min_score=50, only_price_drops=True, limit=200, callable_only=True):
         prices = [p["price"] for p in c.get("price_history") or [] if p["price"]]
-        if c["id"] in taken or len(prices) < 2 or not c["price"]:
+        if c["id"] in taken or len(prices) < 2 or not c["price"] or not wanted(c):
             continue
         previous = prices[-2]
         if previous > c["price"] and (previous - c["price"]) / previous >= DROP_MIN:

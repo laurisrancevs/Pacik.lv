@@ -317,6 +317,17 @@ Tests: 100 passed. Revisions `pacik-ai-agent-00027` … `00030`. Live: 12 histor
 
 Owner action: copy the new `ai-agent/tools/sscom_uploader.py` to `%LOCALAPPDATA%\PACIK`.
 
+## 2026-12-08 — Owner's flat rules
+
+Owner: "Lai ai bots neatlasa dzīvokļus kuri atrodas 1. stāvā un sērija dzīvokļus, lai prioritāti uzskata par pirmskara un staļina laika mājām. Un lai sūta uz telegram dzīvokļa cenas kuras ir virs 100 000 EUR un lead score ir virs 30/100".
+
+- **Excluded flats** (tier 6, label "Izslēgts — …"): 1st floor; Soviet standard series from ss.com's "Sērija" (103., 104., 119., 316., 318., 467., 602., Hrušč., LT proj./Lit. pr., M. ģim., Čehu pr.). They are still stored and scored, but get no Telegram alert, AI analysis, cadastre profile or tirgusdati/kadastrakarte reads. "Specpr.", "Jaun.", "Renov." and "Priv. m." are not excluded.
+- **Building era** (`segments.era`): "P. kara" → pre-war, "Staļina" → Stalin-era; with no series, the VZD building year (< 1941 pre-war, 1941–1958 Stalin). New Lead Score criterion `era` (10 points, flats only); the alert label adds "· pirmskara māja" / "· Staļina laika māja".
+- **Telegram for flats** (`alerts.wanted`): only price > 100 000 EUR **and** Lead Score > 30. A new advert below the bar is checked again while it is new, so it goes out if its score rises after the page and photo analysis. HOT and price-cut alerts use the same bar. Houses, land and PACIK.LV leads are not limited.
+- Live, on the data of 2026-12-08: 65 active flats excluded (37 on the 1st floor, 28 in Soviet series), 27 pre-war/Stalin flats got the priority points, and 19 flats in the alert tiers pass the Telegram bar.
+
+Tests: 101 passed. Revision `pacik-ai-agent-00032-mrc` (segments `2026-12-08.4`; all active leads re-scored once on start-up).
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

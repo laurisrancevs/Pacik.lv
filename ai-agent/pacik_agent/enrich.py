@@ -72,6 +72,7 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
             "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.page_status='ok' "
             "AND p.do_not_contact=0 AND p.fetched_at>=? "
             f"AND (COALESCE(l.segment,6)<={AI_MAX_SEGMENT} OR l.seller_type='owner') "
+            "AND COALESCE(l.segment_label,'') NOT LIKE 'Izslēgts%' "
             "AND NOT (COALESCE(l.seller_type,'')='agent' AND l.seller_confidence>=?) "
             "AND NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.listing_id=l.id AND a.tenant_id=l.tenant_id "
             "AND a.kind='listing') ORDER BY p.fetched_at DESC LIMIT ?",
@@ -242,6 +243,8 @@ def photos_wanted(svc: AgentService, listing_id: int, today: date | None = None)
     if listing["seller_type"] == "agent" and (listing["seller_confidence"] or 0) >= AGENT_CONFIDENCE_SKIP:
         return []
     if (listing["segment"] or 6) > AI_MAX_SEGMENT and listing["seller_type"] != "owner":
+        return []
+    if (listing["segment_label"] or "").startswith("Izslēgts"):  # 1st floor / Soviet series: owner does not want it
         return []
     if store.one("SELECT 1 FROM ai_analyses WHERE listing_id=? AND kind='listing' AND input_hash=? AND status='ok'",
                  (listing_id, _analysis_key(page))):

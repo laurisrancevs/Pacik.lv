@@ -854,7 +854,8 @@ import base64  # noqa: E402
 import json as _json  # noqa: E402
 
 PAGE = (FIX / "sscom_page_FAKE.html").read_text(encoding="utf-8")
-PAGE_OK = PAGE.replace("Mākleriem lūdzu nezvanīt!", "Pārdod īpašnieks.")
+PAGE_OK = PAGE.replace("Mākleriem lūdzu nezvanīt!", "Pārdod īpašnieks.").replace(
+    'id="tdo_6">602.<', 'id="tdo_6">P. kara<')  # a "602." flat is excluded (owner, 2026-12-08)
 PAGE_URL_T = "https://www.ss.com/msg/lv/real-estate/flats/riga/teika/abcdef.html"
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
@@ -1156,8 +1157,11 @@ def test_two_stage_alert_with_photo_then_reply(svc):
     with svc.store.tx() as conn:
         conn.execute("UPDATE listings SET detected_at=? WHERE id=?",
                      ((datetime.now(timezone.utc) - __import__("datetime").timedelta(minutes=15)).isoformat(timespec="seconds"), waiting))
+    sent_before = len(bot.sent)
     alerts.notify(svc, bot, 1, now=later)
-    assert any("Pārdevējs nav noteikts" in t and "Jauns" in t for t in bot.sent[-3:]), [t[:80] for t in bot.sent]
+    # seller unknown keeps its Lead Score at 30 or below: flats need > 30 (owner, 2026-12-08), so not sent
+    assert svc.card(waiting)["score"] <= 30 and not alerts.wanted(svc.card(waiting))
+    assert len(bot.sent) == sent_before
 
 
 def test_rest_of_riga_announced_once_without_ai(svc):
@@ -1553,3 +1557,37 @@ def test_card_parser_version_requeues(tmp_path, monkeypatch):
         conn.execute("UPDATE external_pages SET status='no_match', data_json='{\"status\": \"no_match\"}' "
                      "WHERE source='kadastrakarte'")
     assert extsources.work(s) == []
+
+
+def test_owner_flat_rules_floor_series_era_and_telegram_bar(svc):
+    """Owner, 2026-12-08: no 1st-floor or Soviet-series flats; pre-war / Stalin first; flats > 100k and > 30/100."""
+    flats = "flats/riga/centre/abc"
+    assert segments.classify("apartment", flats, floor=1) == (6, "Izslēgts — 1. stāvs")
+    assert segments.classify("apartment", flats, series="467.", floor=3) == (6, "Izslēgts — sērijveida māja (467.)")
+    for s in ("103.", "602.", "Hrušč.", "LT proj.", "M. ģim.", "Čehu pr.", "119."):
+        assert segments.classify("apartment", flats, series=s, floor=4)[0] == 6, s
+    assert segments.classify("apartment", flats, series="P. kara", floor=2) == (1, "Rīgas centrs — Centrs · pirmskara māja")
+    assert segments.classify("apartment", flats, series="Staļina", floor=5)[1].endswith("Staļina laika māja")
+    assert segments.classify("apartment", flats, series="Jaun.", floor=2)[0] == 1  # new builds stay
+    assert segments.classify("house", "homes-summer-residences/riga/teika/a", floor=1)[0] == 2  # houses: no floor rule
+    assert segments.series_from("Labs dzīvoklis ... [Purvciems] Sērija: 467..") == "467."
+    assert segments.series_from("Platība 156 m². Sērija: P. kara.") == "P. kara"
+    assert segments.series_from("x", {"Sērija": "Staļina"}) == "Staļina"
+    assert segments.era(None, 1935) == "prewar" and segments.era(None, 1955) == "stalin"
+    assert segments.era(None, 1975) == "other" and segments.era(None, None) is None
+    # ingest: a 1st-floor flat is stored, scored, but never announced
+    low = pipeline.ingest(svc.store, "default", rec(source="ss_com", source_id="real-estate/flats/riga/centre/f1",
+                                                  floor=1, price=150_000, description="Sērija: P. kara."))
+    assert svc.card(low["listing_id"])["segment"] == 6
+    pre = pipeline.ingest(svc.store, "default", rec(source="ss_com", source_id="real-estate/flats/riga/centre/f2",
+                                                  address="Testa iela 9, Rīga", floor=3, price=150_000,
+                                                  description="Sērija: P. kara."))
+    svc.rescore([pre["listing_id"]], value=False)
+    card = svc.card(pre["listing_id"])
+    assert card["segment"] == 1 and card["score_criteria"]["era"]["fraction"] == 1.0
+    assert "pirmskara" in card["segment_label"]
+    # Telegram bar for flats
+    flat = {"property_type": "apartment", "price": 100_001, "score": 31}
+    assert alerts.wanted(flat)
+    assert not alerts.wanted(flat | {"price": 100_000}) and not alerts.wanted(flat | {"score": 30})
+    assert alerts.wanted({"property_type": "house", "price": 50_000, "score": 10})  # houses are not limited

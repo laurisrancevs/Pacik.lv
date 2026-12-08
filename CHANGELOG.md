@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- PACIK AI Agent: owner's flat rules. 1st-floor and Soviet-series flats are excluded from alerts and AI. Pre-war and Stalin-era buildings get priority (new Lead Score criterion `era`). Flats reach Telegram only above 100 000 EUR with a Lead Score above 30.
 - PACIK AI Agent: tirgusdati.lv advert history and kadastrakarte.lv building card read from the owner's PC (owner's decision; public pages only, slow, no /api/, utility debts dropped): earlier first-seen date and asking-price path feed the Lead Score and report, renovation year and building risks in the report and dashboard.
 - PACIK AI Agent: property profile from VZD cadastre open data (building year/floors/area/walls, parcel area and land use, flat match, cadastral value, encumbrances), conservative/likely/optimistic value from deal quartiles, advert-vs-register Lead Score signal, Telegram stage-2 report with deals, risks, advantages, three call arguments and links to tirgusdati.lv / kadastrakarte.lv (no automated use of those sites: their terms forbid it).
 - PACIK AI Agent: instant Telegram alerts now also for the rest of Riga (new tier 5: flats outside the centre, land); no AI follow-up unless the seller looks like the owner. Segments are recomputed once on start-up.
