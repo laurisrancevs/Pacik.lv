@@ -89,6 +89,12 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 .range-ends{display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--muted)}
 .range-ends strong{display:block;font-size:16px;color:var(--ink)}
 .range-ends div:last-child{text-align:right}
+.facts{margin:14px 0 4px;padding:14px 16px;background:#f7faf9;border-radius:12px;text-align:left}
+.facts h3{margin:0 0 8px;font-size:15px}
+.facts dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}
+.facts dt{color:var(--muted)}.facts dd{margin:0;color:var(--ink);font-weight:600}
+.facts-notes{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
+.facts-notes:empty{display:none}
 .market{text-align:left;margin:18px 0 6px}
 .market h3{font-size:16px;margin:0 0 4px}
 .market-sub{font-size:13px;margin:0 0 10px}
@@ -163,7 +169,8 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2>
 <div class="estimate"><div class="estimate-label" id="estimateLabel" hidden>Visticamākā vērtība</div><h1 id="valuationResult">Aprēķinām...</h1>
 <div id="rangeBar" class="range-bar" hidden><div class="range-track" aria-hidden="true"><span class="range-marker"></span></div>
-<div class="range-ends"><div><span>Zemākā</span><strong id="rangeMin"></strong></div><div><span>Augstākā</span><strong id="rangeMax"></strong></div></div></div></div><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
+<div class="range-ends"><div><span>Konservatīvā</span><strong id="rangeMin"></strong></div><div><span>Optimistiskā</span><strong id="rangeMax"></strong></div></div></div></div><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
+<div id="factsBlock" class="facts" hidden><h3>Par īpašumu reģistrā</h3><dl id="factsList"></dl><ul id="factsNotes" class="facts-notes"></ul><p class="market-sub" id="factsSource"></p></div>
 <div id="marketBlock" class="market" hidden>
 <div id="mapSection" hidden><h3>Līdzīgi darījumi tuvumā</h3><p class="market-sub" id="mapSub"></p><div id="marketMap" class="market-map" role="img" aria-label="Karte ar salīdzināmiem darījumiem"></div>
 <div class="market-legend"><span><i style="background:#071b2c"></i>Tavs īpašums</span><span><i style="background:#13ad9d"></i>Pārdots īpašums</span></div></div>
@@ -478,6 +485,7 @@ async function submitForm() {
         rangeNote.append("Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — " +
             rangeFactors + ". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā.");
         rangeNote.hidden = false;
+        renderFacts(valuation.property_profile, lead.propertyType);
         renderMarket(valuation.market, lead.propertyType, document.getElementById("landType").value);
     } catch (error) {
         console.error("Vērtēšanas kļūda:", error);
@@ -495,7 +503,7 @@ async function submitForm() {
 // RESULT: central value, range bar, map of comparable sales, local price trend
 // --------------------------------------------------
 function resetEstimateView() {
-    ["estimateLabel", "rangeBar", "marketBlock", "mapSection", "trendSection"].forEach(id => { document.getElementById(id).hidden = true; });
+    ["estimateLabel", "rangeBar", "factsBlock", "marketBlock", "mapSection", "trendSection"].forEach(id => { document.getElementById(id).hidden = true; });
     if (pacikMap) { pacikMap.remove(); pacikMap = null; }
 }
 
@@ -509,6 +517,35 @@ function showEstimate(valuation) {
     document.querySelector("#rangeBar .range-marker").style.left = share + "%";
     document.getElementById("estimateLabel").hidden = false;
     document.getElementById("rangeBar").hidden = false;
+}
+
+// Register facts about the building / flat / land (VZD cadastre). Text only, never HTML.
+function renderFacts(profile, propertyType) {
+    if (!profile) return;
+    const rows = [], b = profile.building || {}, f = profile.flat || {}, p = profile.parcel || {};
+    const m2 = v => Number(v).toLocaleString("lv-LV", { maximumFractionDigits: 1 }) + " m²";
+    if (b.year) rows.push(["Ēka celta", b.year + ". gadā"]);
+    if (b.floors) rows.push(["Stāvu skaits", String(b.floors)]);
+    if (b.walls) rows.push(["Ārsienas", b.walls]);
+    if (b.area && propertyType === "Privātmāja") rows.push(["Mājas platība reģistrā", m2(b.area)]);
+    if (b.flats && propertyType !== "Privātmāja") rows.push(["Dzīvokļi ēkā", String(b.flats)]);
+    if (f.area) rows.push(["Dzīvoklis reģistrā", m2(f.area) + (f.floor ? ", " + f.floor + ". stāvs" : "") + (f.rooms ? ", " + f.rooms + " telpas" : "")]);
+    if (p.area) rows.push(["Zemes platība", m2(p.area) + (p.purpose ? " (" + p.purpose.toLowerCase() + ")" : "")]);
+    if (profile.cadastral_value) rows.push(["Kadastrālā vērtība", formatEur(profile.cadastral_value.value) + " — nav tirgus vērtība"]);
+    const notes = profile.notes || [];
+    if (!rows.length && !notes.length) return;
+    const list = document.getElementById("factsList");
+    list.replaceChildren();
+    rows.forEach(([k, v]) => {
+        const dt = document.createElement("dt"); dt.textContent = k;
+        const dd = document.createElement("dd"); dd.textContent = v;
+        list.append(dt, dd);
+    });
+    const ul = document.getElementById("factsNotes");
+    ul.replaceChildren();
+    notes.forEach(n => { const li = document.createElement("li"); li.textContent = n.charAt(0).toUpperCase() + n.slice(1); ul.append(li); });
+    document.getElementById("factsSource").textContent = "Valsts zemes dienesta kadastra dati" + (profile.data_date ? " (" + profile.data_date.split("-").reverse().join(".") + ")" : "") + ".";
+    document.getElementById("factsBlock").hidden = false;
 }
 
 // Farm and forest land is priced per hectare; everything else per m².

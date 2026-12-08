@@ -158,3 +158,57 @@ def test_security_headers_and_cors(client):
     assert r.headers["access-control-allow-origin"] == "https://pacik.lv"
     other = client.get("/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in other.headers
+
+
+# --------------------------------------------------
+# PROPERTY PROFILE (VZD cadastre) ON THE RESULT PAGE
+# --------------------------------------------------
+
+def _profile_db(path):
+    """A tiny made-up cadastre DB in the real schema (TEST DATA, not real properties)."""
+    import sqlite3
+    con = sqlite3.connect(path)
+    con.executescript("""
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE buildings (nr TEXT PRIMARY KEY, varis TEXT, parcel TEXT, name TEXT, use_kind TEXT, area REAL,
+                        floors INTEGER, year INTEGER, walls TEXT, deprecation TEXT, flats INTEGER);
+CREATE TABLE parcels (nr TEXT PRIMARY KEY, area REAL, purpose TEXT, status TEXT);
+CREATE TABLE premises (nr TEXT PRIMARY KEY, building TEXT, varis TEXT, name TEXT, floor INTEGER,
+                       rooms INTEGER, area REAL);
+CREATE TABLE cad_values (nr TEXT, kind TEXT, value INTEGER, date TEXT);
+CREATE TABLE encumbrances (nr TEXT, code TEXT, name TEXT, area REAL, unit TEXT, since TEXT);
+""")
+    con.execute("INSERT INTO buildings VALUES ('74000999001001','900009','74000999001','Dzīvojamā māja',"
+                "'Viena dzīvokļa mājas',180.0,2,2006,'Gāzbetona bloki','V1',1)")
+    con.execute("INSERT INTO parcels VALUES ('74000999001',1500.0,'Individuālo dzīvojamo māju apbūve (1500 m²)','privāta')")
+    con.executemany("INSERT INTO cad_values VALUES (?,?,?,?)", [("74000999001001", "univ", 90000, "2025-01-01"),
+                                                                ("74000999001", "univ", 20000, "2025-01-01")])
+    con.execute("INSERT INTO encumbrances VALUES ('74000999001','x','applūstošās teritorijas robeža',0.1,'ha','2025')")
+    con.execute("INSERT INTO meta VALUES ('built_at','2026-12-08T00:00:00Z')")
+    con.commit()
+    con.close()
+    return str(path)
+
+
+def test_house_valuation_shows_register_facts(client, models, monkeypatch, tmp_path):
+    import property_profile
+    monkeypatch.setattr(property_profile, "DB_PATH", _profile_db(tmp_path / "c.db"))
+    monkeypatch.setattr(pacik, "addresses", [dict(ADDRESS_ROW, KODS="900009")])
+    monkeypatch.setattr(pacik, "get_building_by_varis_code", lambda code: None)  # the model's own lookup
+    body = client.get("/valuation", params={"q": "Meža iela 5", "area": 120, "city": "Ogre",
+                                            "property_type": "Privātmāja", "land_area": 1200}).json()
+    prof = body["property_profile"]
+    assert prof["building"] == {"year": 2006, "floors": 2, "area": 180.0, "walls": "Gāzbetona bloki", "flats": 1}
+    assert prof["parcel"] == {"area": 1500.0, "purpose": "Individuālo dzīvojamo māju apbūve"}
+    assert prof["cadastral_value"]["value"] == 110000
+    assert "applūstošās teritorijas robeža" in prof["notes"]
+    assert any("kadastrā 180 m²" in n for n in prof["notes"]) and any("kadastrā 1500 m²" in n for n in prof["notes"])
+    assert "_varis_code" not in body
+
+
+def test_profile_missing_file_never_breaks_valuation(client, models, monkeypatch, tmp_path):
+    import property_profile
+    monkeypatch.setattr(property_profile, "DB_PATH", str(tmp_path / "missing.db"))
+    body = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Ogre",
+                                            "property_type": "Privātmāja"}).json()
+    assert body["estimated_value"] == 150_000 and body["property_profile"] is None

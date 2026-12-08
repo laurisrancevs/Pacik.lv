@@ -19,6 +19,7 @@ import data_refresh
 import market
 import retention
 import property_models
+import property_profile
 
 
 # --------------------------------------------------
@@ -480,6 +481,43 @@ def pacik_share_image():
 # --------------------------------------------------
 # HOME
 # --------------------------------------------------
+def public_profile(varis_code, kind: str, area=None, land_area=None) -> dict | None:
+    """Building / flat / land facts from VZD cadastre for the result page, or None.
+
+    Only register facts are shown; cadastral value is labelled as not a market value.
+    Never raises: the valuation must not fail because of this block.
+    """
+    try:
+        p = property_profile.profile(varis_code, kind, area=area, land_area=land_area)
+    except Exception:
+        logger.exception("property profile failed")
+        return None
+    if p.get("status") != "ok":
+        return None
+    b, flat, parcel = p.get("building") or {}, p.get("flat") or {}, p.get("parcel") or {}
+    out = {"data_date": (p.get("data_built") or "")[:10] or None}
+    if b and kind != "land":
+        out["building"] = {k: b.get(k) for k in ("year", "floors", "area", "walls", "flats") if b.get(k)}
+        if kind == "apartment":
+            out["building"].pop("area", None)  # the whole building's area would confuse a flat owner
+    if flat:
+        out["flat"] = {k: flat.get(k) for k in ("area", "floor", "rooms") if flat.get(k)}
+    if parcel and kind in ("house", "land"):
+        out["parcel"] = {"area": parcel.get("area"),
+                         "purpose": (parcel.get("purpose") or "").split(" (")[0] or None}
+    cv = p.get("cadastral_value")
+    if cv:
+        out["cadastral_value"] = {"value": cv["value"], "of": cv["of"], "date": cv["date"]}
+    notes = list(dict.fromkeys(p.get("risks") or []))[:4]
+    if kind == "house" and b.get("area") and area and abs(float(area) - b["area"]) / b["area"] > 0.15:
+        notes.append(f"Norādītā mājas platība {float(area):g} m², kadastrā {b['area']:g} m²")
+    if kind in ("house", "land") and parcel.get("area") and land_area and \
+            abs(float(land_area) - parcel["area"]) / parcel["area"] > 0.10:
+        notes.append(f"Norādītā zemes platība {float(land_area):g} m², kadastrā {parcel['area']:g} m²")
+    out["notes"] = notes
+    return out if len(out) > 2 else None
+
+
 def get_building_by_varis_code(varis_code: str):
     con = sqlite3.connect(BUILDINGS_DB_PATH)
     con.row_factory = sqlite3.Row
@@ -937,6 +975,7 @@ def value_house_or_land(q, area, city, is_house, land_area, land_type):
     estimate = result["estimated_value"]
     spread = result["range_percent"]
     response = {
+        "_varis_code": (row.get("KODS", "") or "").strip() or None,  # for the profile; removed before sending
         "address": row.get("STD"),
         "property_type": "Privātmāja" if is_house else "Zeme",
         "estimated_value": round_value(estimate),
@@ -981,7 +1020,10 @@ def valuation(
 ):
     kind = property_type.casefold().strip()
     if kind in HOUSE_TYPES or kind in LAND_TYPES:
-        return value_house_or_land(q, area, city, kind in HOUSE_TYPES, land_area, land_type)
+        response = value_house_or_land(q, area, city, kind in HOUSE_TYPES, land_area, land_type)
+        response["property_profile"] = public_profile(
+            response.pop("_varis_code", None), "house" if kind in HOUSE_TYPES else "land", area, land_area)
+        return response
 
     if not transactions:
         raise HTTPException(
@@ -1855,7 +1897,7 @@ def valuation(
     if address_locator and target_address_row is not None:
         target_latlon = address_locator.locate(target_address_row.get("STD")) or (None, None)
 
-    return {
+    response = {
         "query": q,
         "city": city,
         "area": area,
@@ -1933,6 +1975,8 @@ def valuation(
         "comparables": comparable[:10],
         "market": market_context(*target_latlon, comparable[:10], apartment_sales_geo, show_address=True),
     }
+    response["property_profile"] = public_profile(target_varis_code, "apartment", area)
+    return response
 @app.get("/address-coordinate-debug")
 def address_coordinate_debug(
     q: str = Query(min_length=3)
