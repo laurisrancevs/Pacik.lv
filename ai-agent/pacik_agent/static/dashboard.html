@@ -52,7 +52,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}main,.panel,.row>div{min-width:0
 <aside class="drawer" id="drawer"></aside>
 <script>
 "use strict";
-const TABS=[["dash","Pārskats"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["sources","Datu avoti un imports"]];
+const TABS=[["dash","Pārskats"],["plan","Rīta plāns"],["top","Prioritārie klienti"],["new","Jaunie"],["drops","Cenu samazinājumi"],["all","Visi īpašumi"],["sources","Datu avoti un imports"]];
 const TYPE={apartment:"Dzīvoklis",house:"Māja",land:"Zeme"};
 const SELLER={owner:"Īpašnieks",agent:"Aģents",unknown:"Nezināms"};
 const OUTCOMES={no_answer:"Neatbildēja",callback:"Piezvanīt vēlāk",interested:"Ieinteresēts",not_interested:"Nav ieinteresēts",has_agent:"Jau ar aģentu",signed:"Līgums noslēgts"};
@@ -92,6 +92,18 @@ async function render(){
       <div class="panel"><h2>Šodien zvanīt (score ≥ 45)</h2>${listHtml(top,"Nav potenciālo klientu ar augstu prioritāti. Importē datus sadaļā “Datu avoti un imports”.")}</div>
       <div class="panel"><h2>Pēdējie importi</h2>${d.imports.length?`<table><tr><th>Avots</th><th>Laiks (UTC)</th><th>Rezultāts</th></tr>${d.imports.map(r=>`<tr><td>${esc(r.source)}</td><td>${esc(r.started_at)}</td><td class="small">${r.error?'<span class="neg">'+esc(r.error)+"</span>":esc(Object.entries(r.stats).map(([k,v])=>(STAT[k]||k)+": "+v).join(", "))}</td></tr>`).join("")}</table>`:'<p class="muted">Vēl nav importu.</p>'}
       <p class="small muted">Komisija aprēķināta ar pieņemto likmi ${(d.commission_rate*100).toFixed(1)} %. Punkti ir ieteikums, ne fakts — pirms saziņas vienmēr pārbaudi.</p></div>`;
+    }else if(tab==="plan"){
+      const [st,p]=await Promise.all([api("/api/v1/telegram/status"),api("/api/v1/daily-plan")]);
+      m.innerHTML=`<div class="panel"><h2>Telegram</h2>
+      <p class="small">${!st.bot_configured?"Bots vēl nav pievienots — skat. instrukciju ai-agent/README.md (Telegram).":st.linked?'<span class="pos">Savienots.</span> Plāns tiek sūtīts katru dienu plkst. 07:00.':"Bots pievienots, bet Tavs Telegram vēl nav savienots."}</p>
+      <div class="filters">${st.bot_configured&&!st.linked?'<button class="btn primary" id="tl">Savienot Telegram</button><button class="btn" id="tc">Esmu nospiedis Start</button>':""}${st.linked?'<button class="btn primary" id="ts">Nosūtīt plānu tagad</button><button class="btn" id="tu">Atvienot</button>':""}</div><p class="small" id="tmsg"></p></div>
+      <div class="panel"><h2>Šodienas plāns (priekšskatījums)</h2>${p.messages.map(x=>`<div style="white-space:pre-wrap;border-bottom:1px solid var(--line);padding:8px 0">${x}</div>`).join("")}</div>`;
+      const msg=t=>document.getElementById("tmsg").textContent=t;
+      const on=(id,fn)=>{const b=document.getElementById(id);if(b)b.onclick=async()=>{try{await fn()}catch(e){msg(e.message)}}};
+      on("tl",async()=>{const r=await api("/api/v1/telegram/link",{method:"POST"});window.open(r.url,"_blank","noopener");msg("Telegram atvērts: nospied Start, tad šeit “Esmu nospiedis Start”.")});
+      on("tc",async()=>{const r=await api("/api/v1/telegram/link/confirm",{method:"POST"});if(r.linked)render();else msg(r.message)});
+      on("ts",async()=>{const r=await api("/api/v1/telegram/send-plan",{method:"POST"});msg("Nosūtīts: "+r.sent+" ziņa(s).")});
+      on("tu",async()=>{await api("/api/v1/telegram/unlink",{method:"POST"});render()});
     }else if(tab==="sources"){
       const s=await api("/api/v1/sources");
       m.innerHTML=`<div class="panel"><h2>Imports</h2>

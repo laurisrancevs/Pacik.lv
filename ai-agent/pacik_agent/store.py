@@ -71,6 +71,13 @@ CREATE TABLE IF NOT EXISTS import_runs (
     error TEXT
 );
 
+CREATE TABLE IF NOT EXISTS settings (
+    tenant_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY,
     tenant_id TEXT NOT NULL,

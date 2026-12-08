@@ -103,10 +103,28 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - The agent calls the existing `/valuation` endpoint, so there is one valuation model.
 - Separate Cloud Run service. The public site is untouched.
 
+## 2026-12-08 — Phase 2: Telegram morning plan
+
+- `pacik_agent/daily_plan.py` builds the plan from the agent's own data. Its sections:
+  - new leads (24 h);
+  - the top 20–50 priority leads, or an honest note when there are too few;
+  - price cuts (7 days);
+  - callbacks;
+  - unprocessed PACIK.LV leads;
+  - total potential commission;
+  - a rule-based strategy.
+- Latvian number agreement is handled. Messages are split under the Telegram limit.
+- No names, phones or e-mails go to Telegram.
+- `pacik_agent/telegram.py`: Bot API sender. The chat is linked with a one-time code and getUpdates. The token is read from Secret Manager `telegram-bot-token`, which was created empty; the agent's service account can read it.
+- Dashboard tab "Rīta plāns" shows a preview, plus link, unlink and send-now buttons.
+- Cloud Scheduler `pacik-agent-daily-plan` runs at 07:00 Riga.
+- Tests: 49 passed.
+- The live preview on real data was checked.
+- **Waiting for the owner:** create the bot in @BotFather, add the token to the secret, link the chat. Until then the 07:00 job logs "Telegram nav savienots" and sends nothing.
+
 ## Next tasks (phase 2)
 
 1. Scheduled PACIK.LV import.
 2. Pipedrive: duplicate check and lead creation after the agent approves (test pipeline first).
-3. Telegram daily plan at 07:00 Riga time (Cloud Scheduler → `/internal/daily-plan`).
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
 5. Manual property entry form in the dashboard.

@@ -507,3 +507,85 @@ def test_valuation_redone_when_inputs_change(svc):
                                               address="Testa 1, Mārupe", city="Mārupe", land_type="building"))
     svc.rescore([r["listing_id"]])
     assert svc.valuer.calls == calls + 1
+
+
+# ------------------------------------------------------------ morning plan / Telegram
+
+from pacik_agent import daily_plan, telegram  # noqa: E402
+
+
+class FakeBot:
+    def __init__(self, updates=None):
+        self.sent, self.updates = [], updates or []
+
+    def __call__(self, method, payload):
+        if method == "getMe":
+            return {"ok": True, "result": {"username": "pacik_test_bot"}}
+        if method == "getUpdates":
+            return {"ok": True, "result": self.updates if "offset" not in payload else []}
+        if method == "sendMessage":
+            self.sent.append(payload)
+            return {"ok": True, "result": {}}
+        return {"ok": False, "description": "unknown"}
+
+
+def test_daily_plan_contents_and_privacy(svc):
+    svc.run_import(CsvExportSource(DEMO_CSV.read_text(encoding="utf-8")), today=TODAY)
+    pipeline.ingest(svc.store, "default", rec(source="pacik_submissions", source_id="sub1234567",
+                                              contact_allowed=True, contact_phone="29999999",
+                                              contact_name="Slepens Vārds", declared_intent="sell_soon",
+                                              price=None, area=44, observed_at=date.today()))
+    svc.rescore()
+    plan = daily_plan.build(svc)
+    assert plan["pacik_new"] and plan["priority"]
+    messages = daily_plan.render(plan)
+    text = "\n".join(messages)
+    assert "Labrīt" in text and "Dienas stratēģija" in text and "PACIK.LV" in text
+    assert "29999999" not in text and "Slepens" not in text and "+371" not in text
+    assert all(len(m) <= 4096 for m in messages)
+
+
+def test_render_splits_long_plans():
+    block = "\n".join("x" * 100 for _ in range(100))
+    parts = daily_plan._pack([block, "end"])
+    assert len(parts) >= 3 and all(len(p) <= 3900 for p in parts)
+
+
+def test_telegram_link_requires_code(svc):
+    bot_fake = FakeBot()
+    bot = telegram.Telegram("t", transport=bot_fake)
+    link = telegram.start_link(svc.store, "default", bot)
+    code = link["url"].split("start=")[1]
+    assert link["url"].startswith("https://t.me/pacik_test_bot?start=")
+    bot_fake.updates = [{"update_id": 1, "message": {"chat": {"id": 666, "type": "private"}, "text": "/start wrong"}}]
+    assert not telegram.confirm_link(svc.store, "default", bot)["linked"]
+    bot_fake.updates.append({"update_id": 2, "message": {"chat": {"id": 42, "type": "private"},
+                                                         "text": f"/start {code}"}})
+    assert telegram.confirm_link(svc.store, "default", bot)["linked"]
+    assert telegram.get_setting(svc.store, "default", "telegram_chat_id") == 42
+    assert bot_fake.sent[-1]["chat_id"] == 42
+    assert not telegram.confirm_link(svc.store, "default", bot)["linked"]  # code used up
+
+
+def test_api_send_plan(client, monkeypatch):
+    from pacik_agent import api
+    h = {"X-Agent-Token": "secret-test-token"}
+    fake = FakeBot()
+    monkeypatch.setattr(api, "_bot", lambda: telegram.Telegram("t", transport=fake))
+    monkeypatch.setattr(telegram, "bot_token", lambda: "t")
+    assert client.post("/api/v1/telegram/send-plan", headers=h).json() == {"sent": 0,
+                                                                          "reason": "Telegram nav savienots"}
+    svc = api._state["service"]
+    telegram.set_setting(svc.store, "default", "telegram_chat_id", 7)
+    r = client.post("/api/v1/telegram/send-plan", headers=h)
+    assert r.json()["sent"] >= 1 and fake.sent[0]["parse_mode"] == "HTML"
+    assert client.get("/api/v1/telegram/status", headers=h).json() == {"bot_configured": True, "linked": True}
+    assert client.get("/api/v1/daily-plan", headers=h).json()["messages"]
+    assert client.post("/internal/daily-plan").status_code == 404
+
+
+def test_latvian_plural():
+    assert daily_plan.plural(1, "klients", "klienti") == "1 klients"
+    assert daily_plan.plural(21, "klients", "klienti") == "21 klients"
+    assert daily_plan.plural(11, "klients", "klienti") == "11 klienti"
+    assert daily_plan.plural(3, "klients", "klienti") == "3 klienti"

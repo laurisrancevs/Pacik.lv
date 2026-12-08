@@ -123,6 +123,33 @@ It deletes:
 
 If Firestore cannot be read, nothing is deleted on that run. See `pacik_agent/retention.py`.
 
+### Morning plan in Telegram (07:00 Riga)
+
+Cloud Scheduler job `pacik-agent-daily-plan` (`0 7 * * *`, Europe/Riga) calls `POST /internal/daily-plan` with OIDC. The plan is built by `pacik_agent/daily_plan.py` and contains:
+
+- new potential clients in the last 24 h;
+- the top 20–50 by score (≥45), or an honest note and a short "worth a look" list when there are too few;
+- price cuts in the last 7 days;
+- callbacks;
+- unprocessed PACIK.LV leads;
+- total potential commission;
+- a rule-based daily strategy.
+
+The Telegram message carries property facts only. Names, phones and e-mails stay in the dashboard.
+
+Set it up once (the owner):
+
+1. In Telegram, open @BotFather, send `/newbot` and choose a name. Copy the token it gives.
+2. Put the token in Secret Manager from a terminal, not in chat:
+
+   ```powershell
+   $t = Read-Host "Telegram token"; $t | gcloud secrets versions add telegram-bot-token --data-file=- --project pacik-lv
+   ```
+
+3. In the dashboard, open "Rīta plāns" and click "Savienot Telegram". Press Start in Telegram, then click "Esmu nospiedis Start". The link uses a one-time code valid for 30 minutes, so nobody else can attach a chat.
+
+The service reads the token at most every 5 minutes. "Nosūtīt plānu tagad" sends a test plan.
+
 ### Open the dashboard
 
 ```powershell

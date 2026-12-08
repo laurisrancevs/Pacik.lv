@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import retention
+from . import daily_plan, retention, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -238,3 +238,85 @@ def import_sscom_feeds(body: FeedsIn, actor: str = Depends(require_token)):
 def _feed_of(url: str) -> str:
     from .sscom import BASE
     return url.removeprefix(BASE).removesuffix("/rss/")
+
+
+# ------------------------------------------------------------ morning plan / Telegram
+
+def _bot() -> telegram.Telegram:
+    token = telegram.bot_token()
+    if not token:
+        raise HTTPException(409, "Telegram bots vēl nav pievienots (Secret Manager: telegram-bot-token).")
+    return telegram.Telegram(token)
+
+
+def _send_plan() -> dict:
+    svc = service()
+    chat_id = telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id")
+    if chat_id is None:
+        return {"sent": 0, "reason": "Telegram nav savienots"}
+    messages = daily_plan.render(daily_plan.build(svc))
+    bot = _bot()
+    for text in messages:
+        bot.send(chat_id, text)
+    svc.store.audit(svc.tenant, "daily_plan", "telegram_sent", None, {"messages": len(messages)})
+    persist(svc.store)
+    return {"sent": len(messages)}
+
+
+@app.get("/api/v1/daily-plan")
+def daily_plan_preview(actor: str = Depends(require_token)):
+    messages = daily_plan.render(daily_plan.build(service()))
+    return {"messages": messages}
+
+
+@app.get("/api/v1/telegram/status")
+def telegram_status(actor: str = Depends(require_token)):
+    svc = service()
+    return {"bot_configured": bool(telegram.bot_token()),
+            "linked": telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id") is not None}
+
+
+@app.post("/api/v1/telegram/link")
+def telegram_link(actor: str = Depends(require_token)):
+    svc = service()
+    result = telegram.start_link(svc.store, svc.tenant, _bot())
+    persist(svc.store)
+    return result
+
+
+@app.post("/api/v1/telegram/link/confirm")
+def telegram_link_confirm(actor: str = Depends(require_token)):
+    svc = service()
+    try:
+        result = telegram.confirm_link(svc.store, svc.tenant, _bot())
+    except telegram.TelegramError as err:
+        raise HTTPException(502, str(err))
+    if result["linked"]:
+        svc.store.audit(svc.tenant, actor, "telegram_linked")
+    persist(svc.store)
+    return result
+
+
+@app.post("/api/v1/telegram/unlink")
+def telegram_unlink(actor: str = Depends(require_token)):
+    svc = service()
+    telegram.set_setting(svc.store, svc.tenant, "telegram_chat_id", None)
+    svc.store.audit(svc.tenant, actor, "telegram_unlinked")
+    persist(svc.store)
+    return {"linked": False}
+
+
+@app.post("/api/v1/telegram/send-plan")
+def telegram_send_now(actor: str = Depends(require_token)):
+    try:
+        return _send_plan()
+    except telegram.TelegramError as err:
+        raise HTTPException(502, str(err))
+
+
+@app.post("/internal/daily-plan", include_in_schema=False)
+def scheduled_daily_plan(request: Request):
+    verify_scheduler(request)
+    result = _send_plan()
+    logging.getLogger("pacik_agent").info("daily plan: %s", result)
+    return result

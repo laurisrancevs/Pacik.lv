@@ -1,0 +1,132 @@
+"""Telegram Bot API: send the morning plan, link the agent's chat safely.
+
+The bot token lives in Secret Manager (`telegram-bot-token`, or env
+TELEGRAM_BOT_TOKEN for tests). Linking: the dashboard creates a one-time code
+valid for 30 minutes and a t.me link; the agent presses Start in Telegram; the
+dashboard's "confirm" call reads the bot's updates, finds "/start <code>" from a
+private chat and stores that chat id. Nobody without the code can link a chat.
+The bot only sends; it never contacts property owners.
+"""
+import base64
+import json
+import logging
+import os
+import secrets
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from .store import Store
+
+logger = logging.getLogger("pacik_agent.telegram")
+SECRET = os.environ.get("TELEGRAM_SECRET", "telegram-bot-token")
+PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "pacik-lv")
+API = "https://api.telegram.org"
+_cache = {"token": None, "checked": 0.0}
+
+
+class TelegramError(Exception):
+    pass
+
+
+def bot_token() -> str | None:
+    if os.environ.get("TELEGRAM_BOT_TOKEN"):
+        return os.environ["TELEGRAM_BOT_TOKEN"].strip()
+    if time.time() - _cache["checked"] > 300:
+        _cache["checked"] = time.time()
+        try:
+            _cache["token"] = _read_secret()
+        except Exception as err:
+            logger.warning("telegram secret unreadable: %s", type(err).__name__)
+            _cache["token"] = None
+    return _cache["token"]
+
+
+def _read_secret() -> str | None:
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    response = AuthorizedSession(credentials).get(
+        f"https://secretmanager.googleapis.com/v1/projects/{PROJECT}/secrets/{SECRET}/versions/latest:access",
+        timeout=10)
+    if response.status_code in (403, 404):
+        return None
+    response.raise_for_status()
+    return base64.b64decode(response.json()["payload"]["data"]).decode().strip() or None
+
+
+class Telegram:
+    def __init__(self, token: str, transport=None):
+        self.token = token
+        self._transport = transport or self._http
+
+    def _http(self, method: str, payload: dict) -> dict:
+        request = urllib.request.Request(
+            f"{API}/bot{self.token}/{method}", data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as err:
+            try:
+                body = json.load(err)
+            except ValueError:
+                body = {}
+            # Never log the URL: it contains the token.
+            raise TelegramError(f"{method}: HTTP {err.code} {body.get('description', '')}"[:200]) from None
+
+    def call(self, method: str, **payload) -> dict | list:
+        result = self._transport(method, payload)
+        if not result.get("ok"):
+            raise TelegramError(f"{method}: {result.get('description', 'error')}"[:200])
+        return result["result"]
+
+    def username(self) -> str:
+        return self.call("getMe")["username"]
+
+    def send(self, chat_id: int, text: str):
+        return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
+                         disable_web_page_preview=True)
+
+
+# ------------------------------------------------------------ settings
+
+def get_setting(store: Store, tenant: str, key: str):
+    row = store.one("SELECT value FROM settings WHERE tenant_id=? AND key=?", (tenant, key))
+    return json.loads(row["value"]) if row else None
+
+
+def set_setting(store: Store, tenant: str, key: str, value):
+    with store.tx() as conn:
+        if value is None:
+            conn.execute("DELETE FROM settings WHERE tenant_id=? AND key=?", (tenant, key))
+        else:
+            conn.execute("INSERT INTO settings (tenant_id, key, value) VALUES (?,?,?) "
+                         "ON CONFLICT(tenant_id, key) DO UPDATE SET value=excluded.value",
+                         (tenant, key, json.dumps(value)))
+
+
+def start_link(store: Store, tenant: str, bot: Telegram) -> dict:
+    code = secrets.token_urlsafe(16).replace("-", "").replace("_", "")[:20]
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+    set_setting(store, tenant, "telegram_link", {"code": code, "expires": expires})
+    return {"url": f"https://t.me/{bot.username()}?start={code}", "expires": expires}
+
+
+def confirm_link(store: Store, tenant: str, bot: Telegram) -> dict:
+    pending = get_setting(store, tenant, "telegram_link")
+    if not pending or datetime.fromisoformat(pending["expires"]) < datetime.now(timezone.utc):
+        return {"linked": False, "message": "Savienošanas kods nav aktīvs — sāc no jauna."}
+    updates = bot.call("getUpdates", timeout=0, allowed_updates=["message"])
+    for update in reversed(updates):
+        message = update.get("message") or {}
+        chat = message.get("chat") or {}
+        if chat.get("type") == "private" and (message.get("text") or "").strip() == f"/start {pending['code']}":
+            set_setting(store, tenant, "telegram_chat_id", chat["id"])
+            set_setting(store, tenant, "telegram_link", None)
+            if updates:
+                bot.call("getUpdates", offset=updates[-1]["update_id"] + 1, timeout=0)
+            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 07:00.")
+            return {"linked": True}
+    return {"linked": False, "message": "Vēl nav saņemts “Start” no Telegram. Nospied Start un mēģini vēlreiz."}
