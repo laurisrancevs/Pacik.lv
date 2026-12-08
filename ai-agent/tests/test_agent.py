@@ -1432,3 +1432,124 @@ def test_street_abbreviations_expand():
     assert c.street_variants("Brīvības 162k2")[0] == "Brīvības 162 k-2"
     assert "Brīvības gatve 162 k-2" in c.street_variants("Brīvības 162k2")
     assert c.street_variants("Latgales 285 k. 5")[1] == "Latgales iela 285 k-5"
+
+
+TD_PAGE = """<html><body><!-- TEST DATA: made-up tirgusdati.lv history page, not a real advert -->
+<ul class="spec-status">
+  <li><i class="dot dot--green"></i>Aktīvs, pārbaudīts 08.12.2026 03:10</li>
+  <li><i class="dot dot--soft"></i>Pirmoreiz fiksēts 01.03.2026</li>
+  <li><i class="dot dot--soft"></i>4 fiksēti stāvokļi</li>
+</ul>
+<table class="history"><thead><tr><th>Datums</th><th>Cena</th><th>Izmaiņa</th><th>Piezīme</th></tr></thead><tbody>
+<tr><td>08.12.2026 01:10</td><td>300 000 EUR</td><td class="delta-flat">—</td><td class="muted">bez izmaiņām</td></tr>
+<tr><td>01.09.2026 10:00</td><td>300 000 EUR</td><td class="delta-down">−10 000 EUR</td><td class="muted">cena pazemināta</td></tr>
+<tr><td>01.06.2026 10:00</td><td>310 000 EUR</td><td class="delta-down">−20 000 EUR</td><td class="muted">cena pazemināta</td></tr>
+<tr><td>01.03.2026 12:15</td><td>330 000 EUR</td><td class="delta-flat">—</td><td class="muted">Sludinājums pievienots</td></tr>
+</tbody></table></body></html>"""
+
+KK_PAGE = """<html><body><!-- TEST DATA: made-up kadastrakarte.lv building card -->
+<h1>Testa iela 1, Mārupe</h1><p class="sc-type">Dzīvojamā ēka · kadastra apzīmējums 8076 099 9002 001</p>
+<dl class="sc-facts"><div class="sc-f"><dt>Veids</dt><dd>Viena dzīvokļa mājas</dd></div>
+<div class="sc-f"><dt>Būvēts</dt><dd>2006. gadā</dd></div><div class="sc-f"><dt>Stāvi</dt><dd>2</dd></div>
+<div class="sc-f"><dt>Platība</dt><dd>180 m²</dd></div><div class="sc-f"><dt>Renovēta</dt><dd>2024. gadā</dd></div>
+<div class="sc-f"><dt>Kadastrālā vērtība</dt><dd>150 000 €</dd></div></dl>
+<h2>Riski</h2><p>Plūdi: daļa zemes applūstošā teritorijā. Komunālie parādi: RS parāds 120 €.</p></body></html>"""
+
+
+def test_external_history_and_building_card_from_pc(tmp_path, monkeypatch):
+    from pacik_agent import alerts, cadastre, enrich, extsources
+    db = _cadastre_db(tmp_path / "c.db")
+    monkeypatch.setattr(cadastre, "DB_PATH", db)
+
+    class Valuer(FakeValuer):
+        def value(self, prop):
+            return super().value(prop) | {"address_code": "900002"}
+    s = AgentService(Store(), Valuer(250_000))
+    ss_url = "https://www.ss.com/msg/lv/real-estate/homes-summer-residences/riga-region/marupes-pag/h1.html"
+    lid = pipeline.ingest(s.store, "default", rec(
+        source="ss_com", source_id="homes-summer-residences/riga-region/marupes-pag/h1", property_type="house",
+        address="Testa iela 1, Mārupe", city="Mārupe", area=120, land_area=2000, rooms=4, floor=None,
+        price=300_000, url=ss_url, description="Pārdodu savu māju", observed_at=TODAY))["listing_id"]
+    s.rescore([lid])
+    with s.store.tx() as conn:  # "no agents, please" in the advert: other sites are not read either
+        conn.execute("INSERT INTO listing_pages (listing_id, first_fetched_at, fetched_at, page_status, "
+                     "do_not_contact) VALUES (?, '2026-12-08', '2026-12-08', 'ok', 1)", (lid,))
+    assert extsources.work(s) == []
+    with s.store.tx() as conn:
+        conn.execute("UPDATE listing_pages SET do_not_contact=0 WHERE listing_id=?", (lid,))
+    enrich.build_profile(s, lid)
+    items = extsources.work(s, limit=5)
+    assert [i["source"] for i in items] == ["tirgusdati", "kadastrakarte"]
+    td, kk = items[0]["url"], items[1]["url"]
+    assert td == "https://tirgusdati.lv/vesture?q=https%3A%2F%2Fwww.ss.com%2Fmsg%2Flv%2Freal-estate%2F" \
+                 "homes-summer-residences%2Friga-region%2Fmarupes-pag%2Fh1.html"
+    assert kk == "https://kadastrakarte.lv/ipasums/marupe/testa-iela-1/80760999002001"
+    with pytest.raises(ValueError):  # a page for another advert is refused
+        extsources.ingest(s, lid, "tirgusdati", kk, TD_PAGE)
+    assert extsources.ingest(s, lid, "tirgusdati", td, TD_PAGE) == {"status": "ok"}
+    wrong = KK_PAGE.replace("8076 099 9002 001", "8076 099 9002 002")
+    assert extsources.ingest(s, lid, "kadastrakarte", kk, wrong) == {"status": "no_match"}
+    assert extsources.ingest(s, lid, "kadastrakarte", kk, KK_PAGE) == {"status": "ok"}
+    assert extsources.work(s) == []  # both read: nothing until the weekly / 90-day refresh
+    card = s.card(lid)
+    assert card["history_source"] == "tirgusdati" and card["first_seen"] == "2026-03-01"
+    assert card["price_reductions"] == 2 and card["peak_price"] == 330_000
+    assert card["score_criteria"]["price_drops"]["fraction"] > 0
+    assert card["building_card"]["year_renovated"] == 2024
+    assert card["building_card"]["risks"] == ["Plūdi: daļa zemes applūstošā teritorijā"]  # debts never kept
+    stored = s.store.one("SELECT data_json FROM external_pages WHERE source='kadastrakarte'")["data_json"]
+    assert "parād" not in stored and "<html" not in stored
+    text = alerts.card_text(card)
+    assert "pēc Tirgus Dati" in text and "prasītā cena 330 000 € → 310 000 € → 300 000 €" in text
+    assert "Kadastra karte:</b> renovēta 2024. g." in text and "parād" not in text
+    chips = extsources.parse_kadastrakarte(KK_PAGE.split("<h2>Riski")[0] + (
+        '<h2>Riski</h2><ul class="sc-chips"><li class="warn">Komunālie parādi namā: 999 € (TEST)</li>'
+        '<li class="warn">Degradēta ēka ≤ 100 m</li></ul>'), "80760999002001")
+    assert chips["risks"] == ["Degradēta ēka ≤ 100 m"] and not chips["risks_none"]
+    facts = enrich.facts_for(s, lid)
+    assert facts["advert_history_tirgusdati"]["asking_price_cuts"] == 2
+    none = extsources.parse_tirgusdati("<main>Par šo sludinājumu vēl nav vēstures datu.</main>")
+    assert none == {"status": "no_history"}
+
+
+def test_external_urls_pass_the_pc_reader_whitelist():
+    """The PC uploader re-checks every URL with its own patterns: both sides must agree."""
+    import importlib.util
+    from pacik_agent import extsources
+    spec = importlib.util.spec_from_file_location(
+        "uploader", Path(__file__).resolve().parents[1] / "tools" / "sscom_uploader.py")
+    up = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(up)
+    td = extsources.tirgusdati_url("https://www.ss.com/msg/lv/real-estate/flats/riga/centre/efjie.html")
+    kk = extsources.kadastrakarte_url("Jūrmala", "Ķemeru iela 16", "13000085911001")
+    assert up.EXT_URL["tirgusdati"].match(td) and up.EXT_URL["kadastrakarte"].match(kk)
+    assert not up.EXT_URL["kadastrakarte"].match("https://kadastrakarte.lv/api/parcel/1300008591")
+    assert not up.EXT_URL["tirgusdati"].match("https://tirgusdati.lv/api/history?q=x")
+
+
+def test_card_parser_version_requeues(tmp_path, monkeypatch):
+    from pacik_agent import cadastre, enrich, extsources
+    monkeypatch.setattr(cadastre, "DB_PATH", _cadastre_db(tmp_path / "c.db"))
+
+    class Valuer(FakeValuer):
+        def value(self, prop):
+            return super().value(prop) | {"address_code": "900002"}
+    s = AgentService(Store(), Valuer(250_000))
+    lid = pipeline.ingest(s.store, "default", rec(
+        source="ss_com", source_id="homes-summer-residences/riga-region/marupes-pag/h2", property_type="house",
+        address="Testa iela 1, Mārupe", city="Mārupe", area=120, land_area=2000, price=300_000,
+        url="https://www.ss.com/msg/lv/real-estate/homes-summer-residences/riga-region/marupes-pag/h2.html",
+        description="Pārdodu savu māju", observed_at=TODAY))["listing_id"]
+    s.rescore([lid])
+    enrich.build_profile(s, lid)
+    for item in extsources.work(s, limit=5):
+        extsources.ingest(s, lid, item["source"], item["url"], TD_PAGE if item["source"] == "tirgusdati" else KK_PAGE)
+    assert extsources.work(s) == []
+    with s.store.tx() as conn:  # a card stored by the first parser (no version)
+        conn.execute("UPDATE external_pages SET data_json=REPLACE(data_json, '\"parser\": 2, ', '') "
+                     "WHERE source='kadastrakarte'")
+    assert [i["source"] for i in extsources.work(s)] == ["kadastrakarte"]
+    with s.store.tx() as conn:  # another building on the page: not retried before 90 days
+        conn.execute("UPDATE external_pages SET status='no_match', data_json='{\"status\": \"no_match\"}' "
+                     "WHERE source='kadastrakarte'")
+    assert extsources.work(s) == []

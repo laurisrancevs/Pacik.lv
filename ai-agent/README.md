@@ -393,7 +393,7 @@ If an advert announced as owner later turns out to be an agency's, a silent corr
 
 Owner's spec "papildu nekustamo īpašumu datu avotu integrācija".
 
-**Sources.** tirgusdati.lv and kadastrakarte.lv (both SIA "Tirgus Dati") forbid automated collection without written permission, so the agent does not read them. It reads the same public registers at the source, and puts links to both sites in every report for a manual look.
+**Sources.** The registers are read at the source (VZD open data). tirgusdati.lv and kadastrakarte.lv (both SIA "Tirgus Dati") forbid automated collection without written permission; on 2026-12-08 the owner decided to read them from his PC like ss.com anyway (see "Other sites from the PC" below), and links to both sites stay in every report.
 
 | Data | Source | How |
 |---|---|---|
@@ -415,6 +415,10 @@ The profile is computed once per property (`properties.cadastre_json`). The 1-mi
 - Only deal prices are used. Asking prices and cadastral values are shown separately and never mixed in.
 
 **Lead Score.** New criterion "register" (max 5): the advert differs from the cadastre (house area ±15 %, land area ±10 %, year ±2).
+
+**Other sites from the PC (`extsources.py`, since 2026-12-08).** The PC uploader asks `GET /api/v1/ext/work` in the spare time between ss.com rounds and posts each page to `POST /api/v1/ext/page`. Both sides allow only two URL shapes: `https://tirgusdati.lv/vesture?q=<ss.com advert>` and `https://kadastrakarte.lv/ipasums/<city>/<street>/<building nr>`. Pages are ≥20 s apart; a site answering 403/429 is left alone for 6 h. Only adverts of tiers 1–5 that are not agencies and not "no agents, please"; history weekly, building card every 90 days (or once more after a parser change, `CARD_PARSER`). The agent keeps parsed facts only (`external_pages`), never the page:
+- tirgusdati.lv: first seen, asking-price path, price cuts. When it saw the advert earlier than the agent, days on market, peak price and cuts come from it (`history_source = "tirgusdati"`), and the report says so. Asking prices, never deal prices.
+- kadastrakarte.lv: renovation year and the risk list. The page is checked to be the same cadastre number; utility debts are dropped.
 
 **Telegram stage-2 report**: value levels and gap, price path, relisting/earlier agency, 3 VZD deals (and same-building count), cadastre facts, risks (mismatches, encumbrances such as protection zones and servitudes, AI risks), advantages, 3 arguments, opening line, links (ss.com, tirgusdati.lv history, kadastrakarte.lv). The call plan (`STRATEGY_VERSION` 2026-12-08.3) gets the cadastre facts and returns `advantages`, `risks`, `arguments`.
 

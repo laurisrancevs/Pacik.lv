@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import alerts, commands, crm, daily_plan, enrich, gemini, monitor, outcomes, retention, scoring, segments, telegram
+from . import alerts, commands, crm, daily_plan, enrich, extsources, gemini, monitor, outcomes, retention, scoring, segments, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -372,6 +372,31 @@ def sscom_photos(body: PhotosIn, actor: str = Depends(require_token)):
     except ValueError as err:
         raise HTTPException(422, str(err))
     _alert()
+    persist(service().store)
+    return result
+
+
+@app.get("/api/v1/ext/work")
+def ext_work(limit: int = Query(3, ge=1, le=10), actor: str = Depends(require_token)):
+    """tirgusdati.lv history / kadastrakarte.lv building pages the owner's PC should read now."""
+    return {"items": extsources.work(service(), limit), "pause_s": extsources.PAUSE_S}
+
+
+class ExtPageIn(BaseModel):
+    listing_id: int
+    source: str = Field(max_length=20)
+    url: str = Field(max_length=400)
+    html: str = Field(max_length=MAX_PAGE_CHARS)
+
+
+@app.post("/api/v1/ext/page")
+def ext_page(body: ExtPageIn, actor: str = Depends(require_token)):
+    try:
+        result = extsources.ingest(service(), body.listing_id, body.source, body.url, body.html)
+    except KeyError:
+        raise HTTPException(404, "Nav atrasts")
+    except ValueError as err:
+        raise HTTPException(422, str(err))
     persist(service().store)
     return result
 

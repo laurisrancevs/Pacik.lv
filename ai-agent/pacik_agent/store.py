@@ -113,6 +113,19 @@ CREATE TABLE IF NOT EXISTS listing_events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_listing ON listing_events(listing_id);
 
+-- Parsed facts from other sites the owner's PC reads (extsources.py): tirgusdati.lv advert
+-- history (asking prices), kadastrakarte.lv building card. Never the raw page.
+CREATE TABLE IF NOT EXISTS external_pages (
+    tenant_id TEXT NOT NULL,
+    listing_id INTEGER NOT NULL,
+    source TEXT NOT NULL,                    -- tirgusdati | kadastrakarte
+    url TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    status TEXT NOT NULL,                    -- ok | no_history | no_match
+    data_json TEXT,
+    PRIMARY KEY (tenant_id, listing_id, source)
+);
+
 -- Gemini results, cached by a hash of exactly what was sent (photos + text + facts + prompt).
 CREATE TABLE IF NOT EXISTS ai_analyses (
     id INTEGER PRIMARY KEY,

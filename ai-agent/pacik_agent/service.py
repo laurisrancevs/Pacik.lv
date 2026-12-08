@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import date
 
-from . import cadastre, pipeline, scoring
+from . import cadastre, extsources, pipeline, scoring
 from .models import CONTACT_OUTCOMES
 from .sources import Source
 from .store import Store
@@ -156,6 +156,7 @@ class AgentService:
             "valuation": valuation,
             "cadastre": json.loads(prop["cadastre_json"]) if prop["cadastre_json"] else None,
             "links": cadastre.links(listing["url"], _cadastre_nr(prop), prop["address"]),
+            "building_card": extsources.for_listing(self.store, [listing_id]).get(extsources.KADASTRAKARTE),
             "price_vs_value": gap,
             "commission_eur": commission(base_for_commission, COMMISSION_RATE, COMMISSION_MIN),
             "commission_rate": COMMISSION_RATE,

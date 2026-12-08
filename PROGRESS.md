@@ -297,6 +297,26 @@ Not done:
 
 These are public sources too and need their own legal check and loaders.
 
+## 2026-12-08 — Phase 4b: tirgusdati.lv and kadastrakarte.lv from the owner's PC
+
+Owner: "Nē vēstuli mēs nesūtīsim, taisi tādu pašu principu a kadastrakarte.lv un Tirgusdati.lv kā mēs to daram ar ss.com". The permission letter is not sent. The owner was told the risks: it breaks both sites' terms (§5 / §7), the EU database right may apply, the PC's IP can be blocked, and the data must stay internal (not resold, not in the B2B product).
+
+Limits kept:
+- only public pages a visitor opens: `tirgusdati.lv/vesture?q=<ss.com advert>` and `kadastrakarte.lv/ipasums/<city>/<street>/<building nr>`;
+- never `/api/` or `/data/` (robots.txt), never anything behind a login (kadastrakarte's advert archive);
+- only adverts the agent analyses (tiers 1–5, not agencies, not "no agents"), ≥20 s apart, in the spare time between ss.com rounds; 403/429 → 6 h pause;
+- only parsed facts are stored; kadastrakarte's utility-debt data are dropped (seller's finances).
+
+What it adds:
+- days on market and the asking-price path from before the agent started watching (e.g. Čaka 133: 320 days, 65 500 → 63 500 €), used in the Lead Score and the report ("pēc Tirgus Dati");
+- renovation year and risk list (flood, noise, pollution, degraded building nearby) for the building, in the report, the dashboard and the call-plan facts.
+
+Not read: energy class, zoning, schools, transport (kadastrakarte loads them from `/api/`).
+
+Tests: 100 passed. Revisions `pacik-ai-agent-00027` … `00030`. Live: 12 history pages and 3 building cards read and parsed from this PC.
+
+Owner action: copy the new `ai-agent/tools/sscom_uploader.py` to `%LOCALAPPDATA%\PACIK`.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

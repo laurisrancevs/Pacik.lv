@@ -285,6 +285,16 @@ def facts_for(svc: AgentService, listing_id: int, today: date | None = None) -> 
     profile = card.get("cadastre") or {}
     if profile.get("status") == "ok":
         facts["cadastre"] = profile_facts(profile)
+    ext = card.get("external_history") or {}
+    if ext.get("first_seen"):
+        facts["advert_history_tirgusdati"] = {
+            "first_seen": ext["first_seen"], "initial_asking_eur": ext.get("initial_price"),
+            "asking_price_cuts": ext.get("price_reductions"),
+            "note": "sludinājuma prasītās cenas vēsture, nav darījuma cena"}
+    bc = card.get("building_card") or {}
+    if bc.get("status") == "ok":
+        facts["building_card_kadastrakarte"] = {
+            k: bc.get(k) for k in ("year_renovated", "risks", "risks_none") if bc.get(k) not in (None, [], False)}
     return facts
 
 

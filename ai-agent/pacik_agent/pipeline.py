@@ -13,6 +13,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 
 from . import classify
+from .extsources import TIRGUSDATI, for_listing
 from .models import ListingRecord
 from .normalize import PROPERTY_TYPES, normalize_address, normalize_phone, normalize_type, street_and_number
 from .store import Store, iso
@@ -259,6 +260,18 @@ def listing_metrics(store: Store, listing_id: int, today: date | None = None) ->
     others = store.query(
         "SELECT id, source, source_id, url, price, status FROM listings WHERE property_id=? AND id NOT IN "
         f"({marks})", [current["property_id"], *ids])
+    # tirgusdati.lv saw the same advert before this agent did: use its earlier start and price path
+    ext = for_listing(store, ids).get(TIRGUSDATI)
+    history_source = "agent"
+    if ext and ext.get("first_seen"):
+        ext_first = date.fromisoformat(ext["first_seen"][:10])
+        if ext_first < first_seen:
+            first_seen, history_source = ext_first, "tirgusdati"
+        if (ext.get("peak_price") or 0) > (peak or 0):
+            peak, history_source = ext["peak_price"], "tirgusdati"
+            drop_pct = (1 - price / peak) if (price and price < peak) else 0.0
+        if (ext.get("price_reductions") or 0) > reductions:
+            reductions, history_source = ext["price_reductions"], "tirgusdati"
     return {
         "days_on_market": max(0, (end - first_seen).days),
         "first_seen": first_seen.isoformat(),
@@ -266,6 +279,8 @@ def listing_metrics(store: Store, listing_id: int, today: date | None = None) ->
         "price_reductions": reductions,
         "peak_price": peak,
         "price_drop_pct": round(drop_pct, 4),
+        "history_source": history_source,
+        "external_history": ext,
         "times_relisted": len(chain) - 1,
         "earlier_agency": any(row["seller_type"] == "agent" for row in chain[:-1]),
         "other_listings": others,

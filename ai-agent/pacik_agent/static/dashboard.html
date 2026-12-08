@@ -206,7 +206,7 @@ async function openCard(id){
   <div class="panel"><h2>Īpašums</h2><dl>
   <dt>Tips</dt><dd>${TYPE[c.property_type]}</dd><dt>Platība</dt><dd>${c.area??"—"} m²${c.land_area?" · zeme "+c.land_area+" m²":""}</dd>
   <dt>Istabas / stāvs</dt><dd>${c.rooms??"—"} / ${c.floor??"—"}</dd><dt>Cena</dt><dd>${eur(c.price)}${c.price_per_m2?" ("+eur(c.price_per_m2)+"/m²)":""}</dd>
-  <dt>Tirgū</dt><dd>${c.days_on_market} dienas (kopš ${esc(c.first_seen)})</dd><dt>Pārdevējs</dt><dd><b>${esc(sellerLabel(c))}</b>${c.seller_class_manual?' <span class="tag">labots manuāli</span>':""}<div class="small muted">${((c.seller_class?c.seller_reasons:c.seller_evidence)||[]).map(esc).join("; ")}</div>
+  <dt>Tirgū</dt><dd>${c.days_on_market} dienas (kopš ${esc(c.first_seen)})${c.history_source==="tirgusdati"?` <span class="small muted">pēc Tirgus Dati${c.external_history&&c.external_history.initial_price?", sākotnējā prasītā cena "+eur(c.external_history.initial_price):""}</span>`:""}</dd><dt>Pārdevējs</dt><dd><b>${esc(sellerLabel(c))}</b>${c.seller_class_manual?' <span class="tag">labots manuāli</span>':""}<div class="small muted">${((c.seller_class?c.seller_reasons:c.seller_evidence)||[]).map(esc).join("; ")}</div>
   ${c.source==="ss_com"?`<div class="filters" style="margin-top:4px"><span class="small muted">Ja filtrs kļūdās:</span><button class="btn" data-sc="OWNER_CONFIRMED">Īpašnieks</button><button class="btn" data-sc="AGENT_CONFIRMED">Mākleris</button></div>`:""}</dd>
   <dt>Avots</dt><dd>${esc(c.source)} ${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">atvērt</a>`:""}</dd>
   <dt>Pot. komisija</dt><dd>${eur(c.commission_eur)} <span class="small muted">(${(c.commission_rate*100).toFixed(1)} %, pieņēmums)</span></dd></dl>
@@ -241,6 +241,7 @@ function cadPanel(c){
   ${pa.nr?`<dt>Zeme</dt><dd>${pa.area??"—"} m² · ${esc(pa.purpose||"")}<div class="small muted">${esc(pa.nr)}</div></dd>`:""}
   ${cv?`<dt>Kadastrālā vērtība</dt><dd>${eur(cv.value)} <span class="small muted">(${esc(cv.of)}, ${esc(cv.date)}; nav tirgus vērtība)</span></dd>`:""}
   ${(p.encumbrances||[]).length?`<dt>Apgrūtinājumi</dt><dd class="small">${p.encumbrances.map(e=>esc(e.name)).join("; ")}</dd>`:""}
+  ${c.building_card&&c.building_card.status==="ok"?`<dt>Kadastra karte</dt><dd class="small">${c.building_card.year_renovated?"renovēta "+c.building_card.year_renovated+". g. · ":""}${(c.building_card.risks||[]).length?"riski: "+c.building_card.risks.map(esc).join("; "):c.building_card.risks_none?"nav zināmu plūdu, trokšņa vai piesārņojuma risku":"riski nav norādīti"} <span class="muted">(kadastrakarte.lv, ${esc((c.building_card.fetched_at||"").slice(0,10))})</span></dd>`:""}
   ${(p.mismatches||[]).length?`<dt>Neatbilstības</dt><dd class="neg">${p.mismatches.map(esc).join("; ")}</dd>`:""}
   </dl><p class="small muted">Avots: ${esc(p.source)} (dati sagatavoti ${esc((p.data_built||"").slice(0,10))}).</p>${links?`<p class="small">${links}</p>`:""}</div>`;
 }

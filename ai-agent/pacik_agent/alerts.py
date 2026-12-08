@@ -300,9 +300,17 @@ def report_lines(c: dict) -> list[str]:
                    f"{_esc(levels.get('basis') or '')}, ticamība {_esc(v.get('confidence') or '—')})</i>")
     hist = [p["price"] for p in c.get("price_history") or [] if p.get("price")]
     steps = [hist[0]] + [b for a, b in zip(hist, hist[1:]) if b != a] if hist else []
-    story = [f"pirmoreiz redzēts {_esc(c['first_seen'])}"] if c.get("days_on_market") and c.get("first_seen") else []
+    ext = c.get("external_history") or {}
+    ext_steps = [r["price"] for r in ext.get("rows") or [] if r.get("price")]
+    ext_steps = [ext_steps[0]] + [b for a, b in zip(ext_steps, ext_steps[1:]) if b != a] if ext_steps else []
+    if c.get("history_source") == "tirgusdati" and c.get("first_seen"):
+        story = [f"tirgū kopš {_esc(c['first_seen'])} ({c.get('days_on_market')} d., pēc Tirgus Dati)"]
+        steps = ext_steps if len(ext_steps) > len(steps) else steps
+    else:
+        story = [f"pirmoreiz redzēts {_esc(c['first_seen'])}"] if c.get("days_on_market") and c.get("first_seen") \
+            else []
     if len(steps) > 1:
-        story.append("cena " + " → ".join(_eur(x) for x in steps[-4:]))
+        story.append("prasītā cena " + " → ".join(_eur(x) for x in steps[-4:]))
     if c.get("times_relisted"):
         story.append(f"♻️ atkārtoti publicēts {c['times_relisted']}x")
     if c.get("earlier_agency"):
@@ -340,6 +348,15 @@ def report_lines(c: dict) -> list[str]:
             facts.append(f"kadastrālā vērtība {_eur(cv['value'])}")
         if facts:
             out.append("🏛 <b>Kadastrs:</b> " + ", ".join(facts))
+    card = c.get("building_card") or {}
+    if card.get("status") == "ok":
+        bits = [f"renovēta {card['year_renovated']}. g."] if card.get("year_renovated") else []
+        if card.get("risks"):
+            bits.append("riski: " + "; ".join(_esc(r) for r in card["risks"][:3]))
+        elif card.get("risks_none"):
+            bits.append("nav zināmu plūdu, trokšņa vai piesārņojuma risku")
+        if bits:
+            out.append("🗺 <b>Kadastra karte:</b> " + ", ".join(bits))
     risks = list(p.get("mismatches") or []) + list(dict.fromkeys(p.get("risks") or []))[:3]
     risks += [r for r in ((c.get("strategy") or {}).get("risks") or []) if r not in risks][:2]
     if risks:

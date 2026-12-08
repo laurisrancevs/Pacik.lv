@@ -15,8 +15,14 @@ so the monitor is continuous while the computer is on — owner's 24/7 spec, 202
    contact block (phone, e-mail) and scripts, and POSTs the page;
 3. when the agent asks for photos of an advert, downloads them (1 s apart, at most 15,
    800 px versions) and POSTs them for analysis. Photos are not saved anywhere.
-Only https://www.ss.com/msg/... pages and https://i.ss.com/gallery/....800.jpg photos
-are ever fetched, whatever the agent answers. On errors it waits and carries on.
+4. when there is time left, reads the advert's history page on tirgusdati.lv and the
+   building card on kadastrakarte.lv (owner's decision 2026-12-08: "the same way as
+   ss.com"), at most one page every 20 s, only for adverts the agent analyses. Only the
+   public pages a visitor opens (never /api/, /data/ or anything behind a login); scripts
+   and styles are removed before sending. On HTTP 403/429 that site is left alone for 6 h.
+Only https://www.ss.com/msg/... pages, https://i.ss.com/gallery/....800.jpg photos,
+https://tirgusdati.lv/vesture?q=<ss.com advert> and https://kadastrakarte.lv/ipasums/...
+pages are ever fetched, whatever the agent answers. On errors it waits and carries on.
 
 Identity token and agent key come from the local `gcloud` login (nothing on disk).
 Standard library only. Log: %LOCALAPPDATA%\PACIK\sscom.log
@@ -32,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -54,6 +61,15 @@ PHOTO_URL = re.compile(r"^https://i\.ss\.com/gallery/[0-9/]+/[a-z0-9_\-]+\.800\.
 PAGE_PAUSE_S, PHOTO_PAUSE_S = 5, 1
 MAX_RUN_S = int(9.5 * 60)
 MAX_PHOTOS = 15
+EXT_URL = {
+    "tirgusdati": re.compile(r"^https://tirgusdati\.lv/vesture\?q=https%3A%2F%2Fwww\.ss\.com%2Fmsg%2Flv%2F"
+                             r"real-estate%2F[a-zA-Z0-9_\-%]+\.html$"),
+    "kadastrakarte": re.compile(r"^https://kadastrakarte\.lv/ipasums/[a-z0-9\-]+/[a-z0-9\-]+/\d{11,14}$"),
+}
+EXT_PAUSE_S = 20
+EXT_BACKOFF_S = 6 * 3600
+ext_blocked: dict[str, float] = {}  # site -> time until which it is left alone
+last_ext = 0.0
 
 
 def gcloud(*args: str) -> str:
@@ -188,6 +204,42 @@ def read_pages(agent: Agent, started: float, deadline: float | None = None, limi
     return stats
 
 
+def read_external(agent: Agent, deadline: float) -> int:
+    """At most a couple of tirgusdati.lv / kadastrakarte.lv pages, 20 s apart."""
+    global last_ext
+    done = 0
+    work = agent.call("GET", "/api/v1/ext/work?limit=2")
+    for item in work.get("items", []):
+        source, url = item.get("source"), item.get("url") or ""
+        if source not in EXT_URL or not EXT_URL[source].match(url) or ext_blocked.get(source, 0) > time.time():
+            continue
+        wait = last_ext + EXT_PAUSE_S - time.time()
+        if time.time() + max(0.0, wait) > deadline:
+            break
+        if wait > 0:
+            time.sleep(wait)
+        last_ext = time.time()
+        try:
+            page = get(url, 3_000_000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as err:
+            if err.code in (403, 429):
+                ext_blocked[source] = time.time() + EXT_BACKOFF_S
+                logging.warning("%s answered %s: leaving it alone for 6 h", source, err.code)
+            else:
+                logging.warning("%s page failed: %s", source, err.code)
+            continue
+        except Exception as err:
+            logging.warning("%s page failed: %s", source, type(err).__name__)
+            continue
+        page = re.sub(r"<script.*?</script>", "", page, flags=re.S | re.I)
+        page = re.sub(r"<style.*?</style>", "", page, flags=re.S | re.I)
+        page = re.sub(r"<svg.*?</svg>", "", page, flags=re.S | re.I)
+        agent.call("POST", "/api/v1/ext/page", {"listing_id": item["listing_id"], "source": source,
+                                                 "url": url, "html": page})
+        done += 1
+    return done
+
+
 def main() -> int:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=LOG_DIR / "sscom.log", level=logging.INFO,
@@ -199,7 +251,7 @@ def main() -> int:
         logging.exception("no gcloud login: %s", type(err).__name__)
         return 1
     last_fast = last_all = 0.0
-    totals = {"feed_posts": 0, "pages": 0, "photo_sets": 0, "errors": 0}
+    totals = {"feed_posts": 0, "pages": 0, "photo_sets": 0, "ext_pages": 0, "errors": 0}
     while time.time() - started < MAX_RUN_S:
         now = time.time()
         try:
@@ -220,7 +272,11 @@ def main() -> int:
             pages = read_pages(agent, started, deadline=last_fast + FAST_EVERY_S - 10, limit=5)
             for key in ("pages", "photo_sets", "errors"):
                 totals[key] += pages[key]
-            if not pages["pages"]:
+            if not pages["pages"]:  # ss.com work done: history / building pages in the spare time
+                try:
+                    totals["ext_pages"] += read_external(agent, min(started + MAX_RUN_S, last_fast + FAST_EVERY_S - 10))
+                except Exception as err:
+                    logging.warning("external pages failed: %s", err)
                 time.sleep(max(1.0, min(30.0, last_fast + FAST_EVERY_S - time.time())))
         except Exception as err:  # ss.com or the agent briefly away: wait and carry on
             totals["errors"] += 1
