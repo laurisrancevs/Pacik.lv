@@ -35,7 +35,9 @@ MAX_PHOTO_BYTES = 1_500_000
 AI_DAILY_LISTINGS = int(os.environ.get("AGENT_AI_DAILY_LISTINGS", "80"))
 AI_DAILY_STRATEGIES = int(os.environ.get("AGENT_AI_DAILY_STRATEGIES", "25"))
 AI_MONTHLY_USD = float(os.environ.get("AGENT_AI_MONTHLY_USD", "25"))
-STRATEGY_MIN_SCORE = int(os.environ.get("AGENT_STRATEGY_MIN_SCORE", "60"))
+STRATEGY_MIN_SCORE = int(os.environ.get("AGENT_STRATEGY_MIN_SCORE", "50"))  # = the call-list threshold
+# AI only where it pays: the owner's priority segments 1-4, elsewhere only adverts that look like the owner's.
+AI_MAX_SEGMENT = int(os.environ.get("AGENT_AI_MAX_SEGMENT", "4"))
 AGENT_CONFIDENCE_SKIP = 0.6  # adverts this surely from agents are not analysed
 
 
@@ -57,7 +59,20 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
         "SELECT l.id, l.url FROM listings l LEFT JOIN listing_pages p ON p.listing_id=l.id "
         "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.listing_id IS NULL "
         "AND l.url IS NOT NULL AND NOT (COALESCE(l.seller_type,'')='agent' AND l.seller_confidence>=?) "
-        "ORDER BY l.first_seen DESC, l.id DESC LIMIT ?", (tenant, AGENT_CONFIDENCE_SKIP, limit))]
+        "ORDER BY CASE WHEN l.first_seen >= date('now','-2 days') THEN 0 ELSE 1 END, COALESCE(l.segment,5), "
+        "l.first_seen DESC, l.id DESC LIMIT ?", (tenant, AGENT_CONFIDENCE_SKIP, limit))]
+    # read lately but never analysed (e.g. the photo upload failed): retry while the budget allows
+    if len(items) < limit and not budget(store, tenant, "listing", today):
+        since = (today - timedelta(days=3)).isoformat()
+        items += [{"listing_id": r["id"], "url": r["url"], "reason": "retry_analysis"} for r in store.query(
+            "SELECT l.id, l.url FROM listings l JOIN listing_pages p ON p.listing_id=l.id "
+            "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.page_status='ok' "
+            "AND p.do_not_contact=0 AND p.fetched_at>=? "
+            f"AND (COALESCE(l.segment,5)<={AI_MAX_SEGMENT} OR l.seller_type='owner') "
+            "AND NOT (COALESCE(l.seller_type,'')='agent' AND l.seller_confidence>=?) "
+            "AND NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.listing_id=l.id AND a.tenant_id=l.tenant_id "
+            "AND a.kind='listing') ORDER BY p.fetched_at DESC LIMIT ?",
+            (tenant, since, AGENT_CONFIDENCE_SKIP, limit - len(items)))]
     if len(items) < limit:
         for r in store.query(
                 "SELECT l.id, l.url, l.first_seen, p.fetched_at FROM listings l JOIN listing_pages p "
@@ -146,6 +161,8 @@ def ingest_page(svc: AgentService, listing_id: int, url: str, page_html: str, to
         land_area=numbers["land_area"] if prop["property_type"] != "land" else (numbers["land_area"] or numbers["area"]),
         rooms=numbers["rooms"], floor=numbers["floor"], url=url, observed_at=today)
     pipeline.ingest(store, tenant, record, today)
+    from . import segments
+    segments.assign(store, tenant, [listing_id])  # the full text may name Skanste, a new build, …
     svc.rescore([listing_id], value=True, today=today)
     return {"status": "ok", "changes": changes, "do_not_contact": bool(no_agents),
             "photos_wanted": photos_wanted(svc, listing_id, today)}
@@ -208,6 +225,8 @@ def photos_wanted(svc: AgentService, listing_id: int, today: date | None = None)
     if not page or page["page_status"] != "ok" or page["do_not_contact"] or listing["status"] != "active":
         return []
     if listing["seller_type"] == "agent" and (listing["seller_confidence"] or 0) >= AGENT_CONFIDENCE_SKIP:
+        return []
+    if (listing["segment"] or 5) > AI_MAX_SEGMENT and listing["seller_type"] != "owner":
         return []
     if store.one("SELECT 1 FROM ai_analyses WHERE listing_id=? AND kind='listing' AND input_hash=? AND status='ok'",
                  (listing_id, _analysis_key(page))):

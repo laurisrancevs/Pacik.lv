@@ -774,12 +774,22 @@ NIGHT = datetime(2026, 12, 8, 23, 30, tzinfo=RIGA)
 
 
 class _AlertBot:
-    def __init__(self):
-        self.sent, self.buttons = [], []
+    def __init__(self, photo_fails=False):
+        self.sent, self.buttons, self.silent, self.replies, self.photos = [], [], [], [], []
+        self.photo_fails = photo_fails
 
-    def send(self, chat_id, text, buttons=None):
+    def send(self, chat_id, text, buttons=None, silent=False, reply_to=None):
         self.sent.append(text)
         self.buttons.append(buttons)
+        self.silent.append(silent)
+        self.replies.append(reply_to)
+        return {"message_id": 100 + len(self.sent)}
+
+    def send_photo(self, chat_id, photo, caption, silent=False):
+        if self.photo_fails:
+            raise RuntimeError("cannot fetch")
+        self.photos.append(photo)
+        return self.send(chat_id, caption, silent=silent)
 
 
 def _pacik_sell_soon(svc, sid, area):
@@ -808,7 +818,8 @@ def test_alerts_quiet_hours_and_unlinked(svc):
     alerts.notify(svc, None, None, now=DAY)  # first run
     _pacik_sell_soon(svc, "s2", 61)
     bot = _AlertBot()
-    assert alerts.notify(svc, bot, 1, now=NIGHT)["reason"] == "quiet_hours" and not bot.sent
+    night = alerts.notify(svc, bot, 1, now=NIGHT)  # owner's 24/7 spec: delivered, but without sound
+    assert night["reason"] == "silent_night" and night["sent"] == 1 and bot.silent == [True]
     _pacik_sell_soon(svc, "s3", 75)
     assert alerts.notify(svc, None, None, now=DAY)["reason"] == "telegram_not_linked"
     assert alerts.notify(svc, bot, 1, now=DAY)["new"] == 0  # marked, not re-sent in the morning
@@ -870,7 +881,7 @@ class FakeGemini:
 
 
 def _ss_listing(svc, **kw):
-    base = dict(source="ss_com", source_id="flats/riga/teika/abcdef", url=PAGE_URL_T, area=52, rooms=2, floor=3,
+    base = dict(source="ss_com", source_id="flats/riga/centre/abcdef", url=PAGE_URL_T, area=52, rooms=2, floor=3,
                 price=99_000, address="Testa iela 1, Rīga", observed_at=date.today())
     base.update(kw)
     r = pipeline.ingest(svc.store, "default", rec(**base))
@@ -982,7 +993,7 @@ def test_telegram_buttons(svc):
     bot = telegram.Telegram("t", transport=lambda m, p: calls.append((m, p)) or (
         {"ok": True, "result": fake.updates if "offset" not in p else []} if m == "getUpdates" else {"ok": True, "result": True}))
     result = telegram.poll(svc.store, "default", bot, on_button)
-    assert result == {"updates": 2, "buttons": 1} and pressed == [(lid, "interested")]
+    assert result["updates"] == 2 and result["buttons"] == 1 and pressed == [(lid, "interested")]
     assert svc.card(lid)["contact_outcome"] == "interested"
     assert telegram.get_setting(svc.store, "default", "telegram_offset") == 7
     answers = [p["text"] for m, p in calls if m == "answerCallbackQuery"]
@@ -1038,3 +1049,167 @@ def test_api_pc_endpoints(client, monkeypatch):
     assert ok["weights"]["photos"] == 30
     assert "status" in client.get("/api/v1/insights/outcomes", headers=h).json()
     assert client.post("/internal/telegram/poll").status_code == 404
+
+
+def test_work_retries_unanalysed_page(svc):
+    lid = _ss_listing(svc)
+    res = enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK, date.today())
+    assert res["photos_wanted"]
+    # the photo upload never arrived: the page comes back once, as a retry
+    items = enrich.work(svc, today=date.today())
+    assert [i["reason"] for i in items if i["listing_id"] == lid] == ["retry_analysis"]
+    enrich.analyse(svc, lid, [], FakeGemini(), date.today())
+    assert not [i for i in enrich.work(svc, today=date.today()) if i["listing_id"] == lid]
+
+
+def test_persist_is_serialised():
+    from pacik_agent import storage_sync
+    assert storage_sync._lock.acquire(blocking=False)
+    storage_sync._lock.release()
+
+
+# ------------------------------------------------------------ 24/7 monitor: segments, two-stage alerts, commands
+
+from pacik_agent import commands, monitor, segments  # noqa: E402
+
+RSS_ITEM = """<rss><channel><item><title>Pārdod 2-ist. dzīvokli</title>
+<link>https://www.ss.com/msg/lv/real-estate/flats/riga/centre/zzfake.html</link>
+<pubDate>Tue, 08 Dec 2026 11:20:26 +0300</pubDate>
+<description><![CDATA[<a href="https://www.ss.com/msg/lv/real-estate/flats/riga/centre/zzfake.html"><img src="https://i.ss.com/gallery/8/1/2/999.t.jpg"></a>
+Iela: <b>Testa iela 9</b><br/>Ist.: <b>2</b><br/>m²: <b>55</b><br/>Stāvs: <b>3/5</b><br/>Cena: <b>120,000  €</b><br/>]]></description>
+</item></channel></rss>"""
+
+
+def test_segments_follow_owner_priorities():
+    assert segments.classify("apartment", "real-estate/flats/riga/centre/abc")[0] == 1
+    assert segments.classify("apartment", "flats/riga/teika/abc", "Skanstes rajonā, jauns projekts")[0] == 1
+    assert segments.classify("apartment", "flats/riga/teika/abc")[0] == 5
+    assert segments.classify("house", "homes-summer-residences/riga/mezhapark/abc") == (2, "Māja Rīgā — Mežaparks")
+    assert segments.classify("house", "homes-summer-residences/riga-region/marupes-pag/tiraine/a")[0] == 3
+    assert segments.classify("apartment", "flats/jurmala/majori/abc")[0] == 4
+    assert segments.classify("house", "homes-summer-residences/other/x/abc", "Rindu māja ar dārzu")[0] == 4
+    assert segments.classify("land", "plots-and-lands/riga/centre/abc")[0] == 5
+
+
+def test_rss_item_gives_photo_time_and_segment(svc):
+    import xml.etree.ElementTree as ET
+    from pacik_agent.sscom import SsComRssSource, parse_item
+    item = next(ET.fromstring(RSS_ITEM).iter("item"))
+    record = parse_item(item, "flats/riga/centre/sell")
+    assert record.photo_url == "https://i.ss.com/gallery/8/1/2/999.800.jpg"
+    assert record.published_ts == "2026-12-08T08:20:26+00:00"
+    svc.run_import(SsComRssSource(feeds=["flats/riga/centre/sell"], fetch=lambda u: RSS_ITEM.encode(), pause_s=0),
+                   value=False)
+    row = svc.store.one("SELECT * FROM listings WHERE source_id LIKE '%zzfake'")
+    assert row["segment"] == 1 and row["detected_at"] and row["photo_url"].endswith(".800.jpg")
+
+
+def _new_centre_flat(svc, sid="zz1", agent=False):
+    r = pipeline.ingest(svc.store, "default", rec(
+        source="ss_com", source_id=f"real-estate/flats/riga/centre/{sid}", price=120_000, area=55,
+        address=f"Testa iela {len(sid)}{sid[-1]}, Rīga",
+        url=f"https://www.ss.com/msg/lv/real-estate/flats/riga/centre/{sid}.html",
+        photo_url="https://i.ss.com/gallery/8/1/2/999.800.jpg", photo_allowed=True,
+        description="Aģentūra piedāvā" if agent else "Pārdodu savu dzīvokli", observed_at=date.today()))
+    if agent:
+        with svc.store.tx() as conn:
+            conn.execute("UPDATE listings SET seller_type='agent', seller_confidence=0.9 WHERE id=?",
+                         (r["listing_id"],))
+    svc.rescore([r["listing_id"]], value=False)
+    return r["listing_id"]
+
+
+def test_two_stage_alert_with_photo_then_reply(svc):
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)  # first run marks only
+    lid = _new_centre_flat(svc)
+    agent_lid = _new_centre_flat(svc, "zz2", agent=True)
+    bot = _AlertBot()
+    now = datetime.now(RIGA).replace(hour=12)
+    first = alerts.notify(svc, bot, 1, now=now)
+    assert first["sent"] == 2 and len(bot.photos) == 2
+    texts = "\n".join(bot.sent)
+    assert "Jauns · Rīgas centrs" in texts and "Mākleris / aģentūra" in texts and "provizorisks" in texts
+    assert sorted(bot.silent) == [False, True]  # the agency advert comes without sound
+    stage1_id = {r["listing_id"]: r["message_id"] for r in svc.store.query(
+        "SELECT listing_id, message_id FROM alerts_sent WHERE kind='new'")}
+    assert alerts.notify(svc, bot, 1, now=now)["new"] == 0  # agency: no follow-up; lid: analysis not ready
+    assert agent_lid in stage1_id
+    # lid gets its page and AI analysis -> stage 2 as a reply with buttons
+    with svc.store.tx() as conn:
+        conn.execute("INSERT INTO listing_pages (listing_id, first_fetched_at, fetched_at, page_status) "
+                     "VALUES (?,?,?, 'ok')", (lid, "2026-12-08T10:00:00+00:00", "2026-12-08T10:00:00+00:00"))
+    enrich._store_ai(svc, lid, "listing", "k", "m", "ok",
+                     {"photo_quality": {"score": 20, "issues": ["Tumšas bildes"]},
+                      "text_quality": {"score": 30, "issues": []}}, 1, 1, 0.001)
+    assert alerts.notify(svc, bot, 1, now=now)["sent"] == 1
+    assert bot.replies[-1] == stage1_id[lid] and bot.buttons[-1] and "Tumšas bildes" in bot.sent[-1]
+    assert alerts.notify(svc, bot, 1, now=now)["new"] == 0  # never twice
+
+
+def test_photo_failure_falls_back_to_text_and_pause(svc):
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)
+    _new_centre_flat(svc)
+    bot = _AlertBot(photo_fails=True)
+    assert commands.handle(svc, "/pause")[0].startswith("⏸")
+    assert alerts.notify(svc, bot, 1, now=datetime.now(RIGA))["reason"] == "paused" and not bot.sent
+    commands.handle(svc, "/resume")
+    _new_centre_flat(svc, "zz9")
+    alerts.notify(svc, bot, 1, now=datetime.now(RIGA).replace(hour=12))
+    assert len(bot.sent) == 1 and not bot.photos and "Jauns" in bot.sent[0]
+
+
+def test_commands_answer_and_never_show_contacts(svc):
+    lid = _new_centre_flat(svc)
+    svc.set_contact(lid, "Slepens", "20000077", "test")
+    for command in ["/new", "/centrs", "/majas", "/hot", "/owners", "/pricecuts", "/badphotos", "/today",
+                    "/stats", "/status", "/help", "/xyz"]:
+        replies = commands.handle(svc, command)
+        assert replies, command
+        joined = "\n".join(replies)
+        assert "20000077" not in joined and "Slepens" not in joined
+    assert "Testa iela" in "\n".join(commands.handle(svc, "/centrs"))
+    assert commands.handle(svc, "hello") == []
+
+
+def test_poll_runs_commands_only_for_linked_chat(svc):
+    telegram.set_setting(svc.store, "default", "telegram_chat_id", 42)
+    calls = []
+    updates = [{"update_id": 1, "message": {"chat": {"id": 42, "type": "private"}, "text": "/stats"}},
+               {"update_id": 2, "message": {"chat": {"id": 666, "type": "private"}, "text": "/stats"}}]
+    bot = telegram.Telegram("t", transport=lambda m, p: calls.append((m, p)) or (
+        {"ok": True, "result": updates if "offset" not in p else []} if m == "getUpdates"
+        else {"ok": True, "result": {"message_id": 1}}))
+    telegram.poll(svc.store, "default", bot, lambda *a: "ok", lambda text: commands.handle(svc, text))
+    sent = [p for m, p in calls if m == "sendMessage"]
+    assert len(sent) == 1 and sent[0]["chat_id"] == 42 and "Monitorings šodien" in sent[0]["text"]
+
+
+def test_feed_gaps_and_watchdog(svc):
+    from datetime import timedelta as _td, timezone as _tz
+    t0 = datetime(2026, 12, 8, 8, 0, tzinfo=_tz.utc)
+    old = "".join(f"<item><pubDate>Tue, 08 Dec 2026 07:{i:02d}:00 +0000</pubDate></item>" for i in range(20))
+    assert monitor.record_feeds(svc.store, "default", {"f": old}, now=t0) == []
+    fresh = "".join(f"<item><pubDate>Tue, 08 Dec 2026 09:{i:02d}:00 +0000</pubDate></item>" for i in range(20))
+    assert monitor.record_feeds(svc.store, "default", {"f": fresh}, now=t0 + _td(hours=2)) == ["f"]
+    assert monitor.watchdog(svc.store, "default", now=t0 + _td(hours=2, minutes=5)) is None
+    down = monitor.watchdog(svc.store, "default", now=t0 + _td(hours=2, minutes=30))
+    assert down and "apstājies" in down
+    assert monitor.watchdog(svc.store, "default", now=t0 + _td(hours=2, minutes=40)) is None  # once
+    monitor.record_feeds(svc.store, "default", {"f": fresh}, now=t0 + _td(hours=3))
+    assert "atkal darbojas" in monitor.watchdog(svc.store, "default", now=t0 + _td(hours=3, minutes=1))
+
+
+def test_morning_and_evening_reports(svc):
+    _new_centre_flat(svc)
+    plan = daily_plan.render(daily_plan.build(svc))
+    assert any("Jaunie dzīvokļi Rīgas centrā" in m for m in plan)
+    evening = daily_plan.evening(svc)
+    assert "Dienas kopsavilkums" in evening[0] and any("Sistēmas statuss" in m for m in evening)
+
+
+def test_ai_only_for_priority_segments_or_owner(svc):
+    lid = _ss_listing(svc, source_id="flats/riga/teika/abcdef")  # tier 5, seller not known
+    assert enrich.ingest_page(svc, lid, PAGE_URL_T, PAGE_OK)["photos_wanted"] == [] or \
+        svc.store.one("SELECT seller_type FROM listings WHERE id=?", (lid,))["seller_type"] == "owner"

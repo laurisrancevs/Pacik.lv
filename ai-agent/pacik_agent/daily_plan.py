@@ -1,4 +1,4 @@
-"""The morning sales plan (07:00 Riga), built from the agent's own data.
+"""The morning sales plan (08:00 Riga) and the 20:00 day summary, built from the agent's own data.
 
 Deterministic: every line comes from stored facts (scores, price history, call
 outcomes). The "strategy" section is rule-based; phase 2b may let Gemini word it,
@@ -18,6 +18,7 @@ RIGA = ZoneInfo("Europe/Riga")
 TYPE_LV = {"apartment": "dz.", "house": "māja", "land": "zeme"}
 MIN_GOOD = 20
 MAX_LIST = 50
+TOP = 20
 
 
 def plural(n: int, one: str, many: str) -> str:
@@ -77,7 +78,12 @@ def build(svc: AgentService, now: datetime | None = None) -> dict:
     drafts = crm.actions(svc.store, svc.tenant, "draft")
     stale = crm.stale_leads(priority, days=3, today=today)
 
-    return {"date": today, "new": new, "priority": priority, "watch": watch, "drops": drops,
+    day_ago = (now - timedelta(hours=24)).astimezone(ZoneInfo("UTC")).isoformat(timespec="seconds")
+    centre = svc.leads(source="ss_com", include_agents=True, max_segment=1, property_type="apartment",
+                       detected_since=day_ago, order="newest", limit=30)
+    houses = [c for c in svc.leads(source="ss_com", include_agents=True, max_segment=3, property_type="house",
+                                   detected_since=day_ago, order="newest", limit=60) if c.get("segment") in (2, 3)]
+    return {"date": today, "new": new, "priority": priority, "centre": centre, "houses": houses, "watch": watch, "drops": drops,
             "callbacks": callbacks, "pacik_new": pacik_new, "commission_total": commission_total,
             "drafts": drafts, "stale": stale,
             "strategy": strategy(priority, drops, callbacks, pacik_new, new)}
@@ -128,10 +134,17 @@ def render(plan: dict) -> list[str]:
     if plan["callbacks"]:
         blocks.append("📞 <b>Atkārtotie zvani</b>\n" + "\n".join(_line(c) for c in plan["callbacks"][:15]))
     if plan["priority"]:
-        head = f"🔥 <b>Prioritārie klienti ({len(plan['priority'])})</b>"
+        head = f"🔥 <b>TOP {min(TOP, len(plan['priority']))} — prioritārais zvanu saraksts</b>"
         if plan["commission_total"]:
-            head += f" — potenciālā komisija kopā {_eur(plan['commission_total'])}"
-        blocks.append(head + "\n" + "\n".join(_line(c) for c in plan["priority"]))
+            head += f" (pot. komisija visiem {len(plan['priority'])}: {_eur(plan['commission_total'])})"
+        blocks.append(head + "\n" + "\n".join(_line(c) for c in plan["priority"][:TOP]))
+    icon = {"agent": "🏢", "owner": "👤"}
+    if plan.get("centre"):
+        blocks.append(f"🏙 <b>Jaunie dzīvokļi Rīgas centrā (24 h): {len(plan['centre'])}</b>\n" + "\n".join(
+            f"{icon.get(c.get('seller_type'), '❔')} {_line(c)}" for c in plan["centre"][:15]))
+    if plan.get("houses"):
+        blocks.append(f"🏡 <b>Jaunās mājas Rīgā un Pierīgā (24 h): {len(plan['houses'])}</b>\n" + "\n".join(
+            f"{icon.get(c.get('seller_type'), '❔')} {_line(c)}" for c in plan["houses"][:15]))
     if len(plan["priority"]) < MIN_GOOD:
         note = (f"ℹ️ Pietiekami augsta prioritāte (≥50) šobrīd: {len(plan['priority'])}. "
                 "Vēsture vēl krājas — prioritātes pieaugs ar laiku tirgū un cenu izmaiņām.")
@@ -140,8 +153,36 @@ def render(plan: dict) -> list[str]:
         blocks.append(note)
     if plan["drops"]:
         blocks.append("📉 <b>Cenu samazinājumi (7 dienas)</b>\n" + "\n".join(_line(c) for c in plan["drops"][:20]))
-    blocks.append("<i>Automātisks plāns no PACIK AI Agent datiem. Kontakti — vadības panelī. "
-                  "Vērtējumi ir informatīvi, ne sertificēti.</i>")
+    blocks.append("<i>👤 iespējams īpašnieks · 🏢 mākleris · ❔ nav zināms. Automātisks plāns no PACIK AI Agent "
+                  "datiem. Kontakti — vadības panelī. Vērtējumi ir informatīvi, ne sertificēti. Komandas: /help</i>")
+    return _pack(blocks)
+
+
+def evening(svc: AgentService, now: datetime | None = None) -> list[str]:
+    """20:00 day summary: what the monitor found today, the best new leads, calls logged, health."""
+    from . import commands
+    now = (now or datetime.now(RIGA)).astimezone(RIGA)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(ZoneInfo("UTC"))
+    since = midnight.isoformat(timespec="seconds")
+    best = [c for c in svc.leads(source="ss_com", detected_since=since, callable_only=True, limit=10)
+            if c["score"] is not None]
+    outcomes = svc.store.query(
+        "SELECT outcome, COUNT(*) n FROM outcome_log WHERE tenant_id=? AND at>=? GROUP BY outcome",
+        (svc.tenant, midnight.strftime("%Y-%m-%d %H:%M:%S")))
+    labels = {"called": "zvanīts", "no_answer": "neatbildēja", "callback": "atzvanīt", "interested": "ieinteresēti",
+              "meeting": "tikšanās", "not_interested": "nav interesē", "has_agent": "jau ar aģentu",
+              "signed": "līgumi", "ignored": "ignorēti"}
+    blocks = [f"🌙 <b>Dienas kopsavilkums — {now.strftime('%d.%m.%Y')}</b>", commands.stats_text(svc)]
+    if best:
+        blocks.append("⭐ <b>Labākie šodienas jaunie (zvanīt rīt no rīta)</b>\n" + "\n".join(_line(c) for c in best))
+    else:
+        blocks.append("⭐ Šodien jaunu sludinājumu ar zvana potenciālu nav.")
+    if outcomes:
+        blocks.append("📞 <b>Atzīmētie zvanu rezultāti</b>\n" + " · ".join(
+            f"{labels.get(r['outcome'], r['outcome'])}: {r['n']}" for r in outcomes))
+    else:
+        blocks.append("📞 Šodien nav atzīmētu zvanu rezultātu — atzīmē ar pogām, tas uzlabo prioritātes.")
+    blocks.append(commands.status_text(svc))
     return _pack(blocks)
 
 

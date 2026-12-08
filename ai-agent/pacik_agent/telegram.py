@@ -86,11 +86,23 @@ class Telegram:
     def username(self) -> str:
         return self.call("getMe")["username"]
 
-    def send(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None):
+    def send(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None,
+             silent: bool = False, reply_to: int | None = None):
         payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}
         if buttons:
             payload["reply_markup"] = keyboard(buttons)
+        if silent:
+            payload["disable_notification"] = True
+        if reply_to:
+            payload["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
         return self.call("sendMessage", **payload)
+
+    def send_photo(self, chat_id: int, photo_url: str, caption: str, silent: bool = False):
+        """Telegram fetches the picture from the URL itself; nothing is stored by the agent."""
+        payload = {"chat_id": chat_id, "photo": photo_url, "caption": caption[:1024], "parse_mode": "HTML"}
+        if silent:
+            payload["disable_notification"] = True
+        return self.call("sendPhoto", **payload)
 
 
 def keyboard(rows: list[list[tuple[str, str]]]) -> dict:
@@ -136,7 +148,7 @@ def confirm_link(store: Store, tenant: str, bot: Telegram) -> dict:
             set_setting(store, tenant, "telegram_link", None)
             if updates:
                 bot.call("getUpdates", offset=updates[-1]["update_id"] + 1, timeout=0)
-            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 07:00.")
+            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 08:00.")
             return {"linked": True}
     return {"linked": False, "message": "Vēl nav saņemts “Start” no Telegram. Nospied Start un mēģini vēlreiz."}
 
@@ -155,10 +167,11 @@ def lead_buttons(listing_id: int, chosen: str | None = None) -> list[list[tuple[
             for row in LAYOUT]
 
 
-def poll(store: Store, tenant: str, bot: Telegram, on_button) -> dict:
-    """Read new updates once: button presses and the /start link message.
+def poll(store: Store, tenant: str, bot: Telegram, on_button, on_command=None) -> dict:
+    """Read new updates once: button presses, commands and the /start link message.
 
-    on_button(listing_id, action) -> short reply text. Only the linked private chat is obeyed.
+    on_button(listing_id, action) -> short reply text; on_command(text) -> reply messages.
+    Only the linked private chat is obeyed.
     """
     offset = get_setting(store, tenant, "telegram_offset")
     payload = {"timeout": 0, "allowed_updates": ["message", "callback_query"]}
@@ -195,5 +208,16 @@ def poll(store: Store, tenant: str, bot: Telegram, on_button) -> dict:
                 and datetime.fromisoformat(pending["expires"]) >= datetime.now(timezone.utc):
             set_setting(store, tenant, "telegram_chat_id", chat["id"])
             set_setting(store, tenant, "telegram_link", None)
-            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 07:00.")
-    return {"updates": len(updates), "buttons": handled}
+            bot.send(chat["id"], "✅ PACIK AI Agent savienots. Rīta plānu saņemsi katru dienu plkst. 08:00.")
+            continue
+        text = (message.get("text") or "").strip()
+        if on_command and chat_id is not None and chat.get("id") == chat_id and text.startswith("/"):
+            try:
+                replies = on_command(text)
+            except Exception as err:  # a failing command must not stop the poller
+                logger.warning("command failed: %s", type(err).__name__)
+                replies = ["Neizdevās — mēģini vēlreiz vai skaties panelī."]
+            for reply in replies:
+                bot.send(chat_id, reply)
+            handled += 1
+    return {"updates": len(updates), "handled": handled, "buttons": handled}

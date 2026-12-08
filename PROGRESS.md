@@ -169,6 +169,33 @@ Decisions:
 
 Tests: 76 passed.
 
+## 2026-12-08 — Phase 3b: 24/7 ss.com monitor (owner's spec "prioritārais 24/7 SS.COM monitorings")
+
+Test of the enrichment on real adverts (before this step):
+
+- **Volume:** 59 pages read, 63 Gemini analyses.
+- **Cost:** 0.27 USD in total, about 0.43 cents an analysis.
+- **Quality:** checked by hand. The analyses are specific and in correct Latvian. They give photo issues, missing information and grammar errors, and quote motivation only word for word.
+- **Bug found:** two requests saved the DB at once (412) and one page was lost. Fixed with a lock, and a page left without analysis is now queued again.
+- **Finding:** scores were mostly "zema" and no call plan was made at threshold 60. The plan threshold is now 50.
+
+Done in this step:
+
+- Priority segments, faster feeds (2/10 min) with gap detection.
+- Two-stage Telegram alerts with photo, silent at night, /pause.
+- 12 commands.
+- Morning plan at 08:00 and 20:00 summary.
+- Watchdog.
+- AI limited to the priority segments.
+- Deployed revision `pacik-ai-agent-00018-tpp`. Scheduler: poll every minute 24/7; `pacik-agent-evening` at 20:00; daily plan at 08:00. Windows task every 10 minutes.
+
+Tests: 87 passed.
+
+Not possible without the owner:
+
+- ss.com does not answer Google Cloud, so the monitor runs only while the PC is on. The choice is the owner's: keep the PC on, use a small always-on device at home, or ask SS for permission or a data feed.
+- The new uploader must be copied once by the owner (Windows cannot see files written from Claude's sandbox).
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

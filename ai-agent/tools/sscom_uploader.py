@@ -5,15 +5,18 @@ a normal connection. The owner chose this route on 2026-12-08, knowing ss.com ma
 see it as working around that block, and on 2026-12-08 asked for full advert pages
 and photo analysis as well.
 
-What it does, once per run (Windows task every 30 minutes):
-1. fetches the 8 RSS feeds (3 s apart, honest User-Agent) and POSTs the XML;
-2. asks the agent which advert pages to read (new adverts, then re-checks at
-   7/14/30/60/90 days; at most 20 per run), reads each one 5 s apart, removes the
+What it does (Windows task every 10 minutes; each run loops for up to 9.5 minutes,
+so the monitor is continuous while the computer is on — owner's 24/7 spec, 2026-12-08):
+1. every 2 minutes fetches the 5 priority RSS feeds (central Riga flats, houses in
+   Riga and Pierīga), every 10 minutes all 11 (3 s apart, honest User-Agent), and
+   POSTs the XML;
+2. in between asks the agent which advert pages to read (new priority adverts first,
+   then re-checks at 7/14/30/60/90 days), reads one at a time 5 s apart, removes the
    contact block (phone, e-mail) and scripts, and POSTs the page;
 3. when the agent asks for photos of an advert, downloads them (1 s apart, at most 15,
    800 px versions) and POSTs them for analysis. Photos are not saved anywhere.
 Only https://www.ss.com/msg/... pages and https://i.ss.com/gallery/....800.jpg photos
-are ever fetched, whatever the agent answers. The run stops after 20 minutes.
+are ever fetched, whatever the agent answers. On errors it waits and carries on.
 
 Identity token and agent key come from the local `gcloud` login (nothing on disk).
 Standard library only. Log: %LOCALAPPDATA%\PACIK\sscom.log
@@ -33,18 +36,22 @@ from pathlib import Path
 
 AGENT_URL = os.environ.get("PACIK_AGENT_URL", "https://pacik-ai-agent-581028202745.europe-west1.run.app")
 BASE = "https://www.ss.com/lv/real-estate/"
-FEEDS = [
-    "flats/riga/all/sell", "flats/riga-region/all/sell", "flats/jurmala/all/sell",
+FAST_FEEDS = [  # owner's priority segments: read every 2 minutes
+    "flats/riga/centre/sell", "flats/riga/vecriga/sell", "flats/riga/grizinkalns/sell",
     "homes-summer-residences/riga/all/sell", "homes-summer-residences/riga-region/all/sell",
+]
+FEEDS = FAST_FEEDS + [  # everything else: every 10 minutes
+    "flats/riga/all/sell", "flats/riga-region/all/sell", "flats/jurmala/all/sell",
     "homes-summer-residences/jurmala/all/sell",
     "plots-and-lands/riga/all/sell", "plots-and-lands/riga-region/all/sell",
 ]
+FAST_EVERY_S, ALL_EVERY_S = 120, 600
 USER_AGENT = "PACIK-AI-Agent/0.2 (+https://pacik.lv; listing reader)"
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PACIK"
 PAGE_URL = re.compile(r"^https://www\.ss\.com/msg/lv/real-estate/[a-z0-9_\-/]+\.html$")
 PHOTO_URL = re.compile(r"^https://i\.ss\.com/gallery/[0-9/]+/[a-z0-9_\-]+\.800\.jpg$")
 PAGE_PAUSE_S, PHOTO_PAUSE_S = 5, 1
-MAX_RUN_S = 20 * 60
+MAX_RUN_S = int(9.5 * 60)
 MAX_PHOTOS = 15
 
 
@@ -80,9 +87,9 @@ class Agent:
             return json.load(resp)
 
 
-def fetch_feeds() -> dict[str, str]:
+def fetch_feeds(names: list[str] | None = None) -> dict[str, str]:
     feeds = {}
-    for index, feed in enumerate(FEEDS):
+    for index, feed in enumerate(names or FEEDS):
         if index:
             time.sleep(3)
         try:
@@ -101,11 +108,12 @@ def clean_page(page: str) -> str:
     return page
 
 
-def read_pages(agent: Agent, started: float) -> dict:
+def read_pages(agent: Agent, started: float, deadline: float | None = None, limit: int = 20) -> dict:
+    """Read advert pages until `deadline` (epoch seconds) or the work list is empty."""
     stats = {"pages": 0, "photo_sets": 0, "errors": 0}
-    work = agent.call("GET", "/api/v1/sscom/work")
+    work = agent.call("GET", f"/api/v1/sscom/work?limit={limit}")
     for item in work.get("items", []):
-        if time.time() - started > MAX_RUN_S:
+        if time.time() - started > MAX_RUN_S or (deadline and time.time() > deadline):
             break
         url = item.get("url") or ""
         if not PAGE_URL.match(url):
@@ -146,20 +154,43 @@ def main() -> int:
     started = time.time()
     try:
         agent = Agent()
-        feeds = fetch_feeds()
-        if feeds:
-            stats = agent.call("POST", "/api/v1/import/sscom-feeds", {"feeds": feeds}, timeout=3500)
-            logging.info("sent %d feeds: %s", len(feeds),
-                         {k: v for k, v in stats.items() if not isinstance(v, (list, dict))})
-        else:
-            logging.error("no feed could be read")
-        pages = read_pages(agent, started)
-        done = agent.call("POST", "/api/v1/sscom/done")
-        logging.info("pages: %s, alerts: %s", pages, done.get("alerts"))
-        return 0
     except Exception as err:
-        logging.exception("run failed: %s", type(err).__name__)
+        logging.exception("no gcloud login: %s", type(err).__name__)
         return 1
+    last_fast = last_all = 0.0
+    totals = {"feed_posts": 0, "pages": 0, "photo_sets": 0, "errors": 0}
+    while time.time() - started < MAX_RUN_S:
+        now = time.time()
+        try:
+            if now - last_fast >= FAST_EVERY_S:
+                names = FEEDS if now - last_all >= ALL_EVERY_S else FAST_FEEDS
+                feeds = fetch_feeds(names)
+                last_fast = now
+                if names is FEEDS:
+                    last_all = now
+                if feeds:
+                    stats = agent.call("POST", "/api/v1/import/sscom-feeds", {"feeds": feeds}, timeout=600)
+                    totals["feed_posts"] += 1
+                    logging.info("sent %d feeds: %s", len(feeds),
+                                 {k: v for k, v in stats.items() if not isinstance(v, (list, dict))})
+                else:
+                    logging.error("no feed could be read")
+            # pages until the next feed round is due
+            pages = read_pages(agent, started, deadline=last_fast + FAST_EVERY_S - 10, limit=5)
+            for key in ("pages", "photo_sets", "errors"):
+                totals[key] += pages[key]
+            if not pages["pages"]:
+                time.sleep(max(1.0, min(30.0, last_fast + FAST_EVERY_S - time.time())))
+        except Exception as err:  # ss.com or the agent briefly away: wait and carry on
+            totals["errors"] += 1
+            logging.warning("cycle failed: %s", err)
+            time.sleep(30)
+    try:
+        done = agent.call("POST", "/api/v1/sscom/done")
+        logging.info("run: %s, alerts: %s", totals, done.get("alerts"))
+    except Exception as err:
+        logging.warning("done failed: %s", err)
+    return 0
 
 
 if __name__ == "__main__":

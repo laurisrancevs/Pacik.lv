@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import alerts, crm, daily_plan, enrich, gemini, outcomes, retention, scoring, telegram
+from . import alerts, commands, crm, daily_plan, enrich, gemini, monitor, outcomes, retention, scoring, segments, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -37,6 +37,7 @@ def service() -> AgentService:
         store = open_store()
         valuer = None if os.environ.get("AGENT_DISABLE_VALUATION") == "1" else PacikValuationClient()
         _state["service"] = AgentService(store, valuer)
+        segments.assign(store, _state["service"].tenant)  # listings stored before segments existed
     return _state["service"]
 
 
@@ -263,6 +264,7 @@ def import_sscom_feeds(body: FeedsIn, actor: str = Depends(require_token)):
     feeds = dict(body.feeds)
     source = SsComRssSource(feeds=list(feeds), fetch=lambda url: feeds[_feed_of(url)].encode(), pause_s=0)
     stats = service().run_import(source)
+    stats["gaps"] = monitor.record_feeds(service().store, service().tenant, feeds)
     service().store.audit(service().tenant, actor, "import_sscom_push", None, {"feeds": len(feeds)})
     stats["alerts"] = _alert()
     persist(service().store)
@@ -299,6 +301,8 @@ def sscom_page_in(body: PageIn, actor: str = Depends(require_token)):
         result = enrich.ingest_page(service(), body.listing_id, body.url, body.html)
     except KeyError:
         raise HTTPException(404, "Nav atrasts")
+    if not result.get("photos_wanted"):
+        _alert()  # nothing more is coming for this advert: stage 2 can go now
     persist(service().store)
     return result
 
@@ -321,6 +325,7 @@ def sscom_photos(body: PhotosIn, actor: str = Depends(require_token)):
         raise HTTPException(404, "Nav atrasts")
     except ValueError as err:
         raise HTTPException(422, str(err))
+    _alert()
     persist(service().store)
     return result
 
@@ -478,6 +483,40 @@ def scheduled_daily_plan(request: Request):
     return result
 
 
+def _send_evening() -> dict:
+    svc = service()
+    chat_id = telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id")
+    if chat_id is None:
+        return {"sent": 0, "reason": "Telegram nav savienots"}
+    messages = daily_plan.evening(svc)
+    bot = _bot()
+    for text in messages:
+        bot.send(chat_id, text)
+    svc.store.audit(svc.tenant, "evening_report", "telegram_sent", None, {"messages": len(messages)})
+    persist(svc.store)
+    return {"sent": len(messages)}
+
+
+@app.post("/internal/report/evening", include_in_schema=False)
+def scheduled_evening(request: Request):
+    verify_scheduler(request)
+    result = _send_evening()
+    logging.getLogger("pacik_agent").info("evening report: %s", result)
+    return result
+
+
+@app.get("/api/v1/report/evening")
+def evening_preview(actor: str = Depends(require_token)):
+    return {"messages": daily_plan.evening(service())}
+
+
+@app.get("/api/v1/monitor/status")
+def monitor_status(actor: str = Depends(require_token)):
+    svc = service()
+    return monitor.stats(svc.store, svc.tenant) | {
+        "feeds": telegram.get_setting(svc.store, svc.tenant, "feed_state") or {}}
+
+
 def _on_button(listing_id: int, action: str) -> str:
     """A press on a Telegram lead card. CRM: only a draft; Pipedrive still needs approval in the dashboard."""
     svc = service()
@@ -504,8 +543,15 @@ def _poll_telegram() -> dict:
     token = telegram.bot_token()
     if not token:
         return {"skipped": "no_bot"}
-    result = telegram.poll(svc.store, svc.tenant, telegram.Telegram(token), _on_button)
-    if result["updates"]:
+    bot = telegram.Telegram(token)
+    result = telegram.poll(svc.store, svc.tenant, bot, _on_button, lambda text: commands.handle(svc, text))
+    chat_id = telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id")
+    warning = monitor.watchdog(svc.store, svc.tenant)
+    if warning and chat_id is not None:
+        bot.send(chat_id, warning)
+    result["watchdog"] = bool(warning)
+    result["alerts"] = _alert()  # stage-2 follow-ups whose analysis will not come (timeouts)
+    if result["updates"] or warning or (result["alerts"] or {}).get("new"):
         persist(svc.store)
     return result
 

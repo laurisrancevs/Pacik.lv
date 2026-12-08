@@ -123,7 +123,7 @@ It deletes:
 
 If Firestore cannot be read, nothing is deleted on that run. See `pacik_agent/retention.py`.
 
-### Morning plan in Telegram (07:00 Riga)
+### Morning plan in Telegram (08:00 Riga since 2026-12-08)
 
 Cloud Scheduler job `pacik-agent-daily-plan` (`0 7 * * *`, Europe/Riga) calls `POST /internal/daily-plan` with OIDC. The plan is built by `pacik_agent/daily_plan.py` and contains:
 
@@ -290,6 +290,72 @@ How the score works:
 - The report compares answer, positive, meeting and signed rates per criterion, photo issue and opening.
 - Weight suggestions appear after 30 outcomes (at least 8 per group) and change a weight by at most ×0.5–1.5.
 - They are applied only when the owner clicks.
+
+## 24/7 ss.com monitor and instant alerts (since 2026-12-08)
+
+**Priority segments** (`segments.py`). A segment sets the order of alerts and lists. It is not part of the Lead Score.
+
+| Tier | Segment |
+|---:|---|
+| 1 | Flats in central Riga: Centrs (incl. Klusais centrs), Vecrīga, Grīziņkalns, plus Skanste, Avotu and Brasa matched by name in the text |
+| 2 | Houses in Riga |
+| 3 | Houses in Pierīga |
+| 4 | Jūrmala, terraced and semi-detached houses, new builds |
+| 5 | Everything else (still monitored) |
+
+**Rhythm.** The PC task runs every 10 minutes, and each run loops for 9.5 minutes.
+
+- Every 2 minutes: the 5 priority feeds (centre, vecriga and grizinkalns flats; Riga and Pierīga houses).
+- Every 10 minutes: all 11 feeds.
+- Advert pages are read one by one in between.
+- About 3 requests a minute to ss.com in total.
+- `monitor.record_feeds` reports a feed whose oldest item is newer than the previous read as a possible gap.
+
+**Two-stage Telegram alerts** (`alerts.py`):
+
+1. **At once:** main photo (Telegram fetches the ss.com picture; text if it can't), segment, address, type, price, m², €/m², publish and detection time, owner/agent with confidence, provisional Lead Score, PACIK value and the link. An agency advert is labelled and sent without sound, and gets no follow-up.
+2. **After the page and AI analysis:** a reply to the first message. It adds problems, why call, the opening line and the outcome buttons. If the analysis does not come within 45 minutes, the reply goes without it.
+
+Other alert rules:
+
+- At night (22–08) alerts are silent, not held back.
+- `/pause` and `/resume` stop and restart alerts.
+- On the first run of a newly added feed, older adverts are not announced. Only adverts published in the last 6 h count as new.
+
+**Commands** (`commands.py`, answered by the minute poller, linked chat only):
+
+| Command | Shows |
+|---|---|
+| /new | newest adverts |
+| /centrs | new flats in central Riga |
+| /majas | new houses in Riga and Pierīga |
+| /hot | best leads |
+| /owners | adverts that look like the owner's |
+| /pricecuts | adverts with a lower price |
+| /badphotos | adverts with weak photos |
+| /today | today's adverts |
+| /stats | today's counts |
+| /status | system status |
+| /pause, /resume | stop or restart alerts |
+| /help | the command list |
+
+No command ever shows contact data.
+
+**Reports and watchdog:**
+
+- The morning plan moved to **08:00**. It has the TOP 20 call list, new central flats (24 h) and new houses (24 h).
+- New **20:00** day summary: Scheduler `pacik-agent-evening` → `/internal/report/evening`. Preview: `GET /api/v1/report/evening`.
+- The poller runs every minute, 24/7. If no feed arrives for 15 minutes it sends "monitorings apstājies", and it says so again when the feeds are back.
+- `GET /api/v1/monitor/status` shows feed state and today's counts.
+
+**AI cost control:**
+
+- Photo and text analysis runs for tiers 1–4, and for other adverts only when the seller looks like the owner (`AGENT_AI_MAX_SEGMENT`).
+- Analyses are cached until the text or the photos change.
+- Call plans are made from Lead Score 50 (`AGENT_STRATEGY_MIN_SCORE`).
+- Caps are unchanged: 80 analyses and 25 plans a day, 25 USD a month.
+
+**Limit (honest):** the cloud cannot read ss.com itself, so monitoring works only while the owner's PC is on and online. The watchdog says when it stops.
 
 ## Next (phase 2)
 

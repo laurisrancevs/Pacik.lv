@@ -9,12 +9,14 @@ each other: a conflicting upload fails loudly instead.
 """
 import logging
 import os
+import threading
 from pathlib import Path
 
 from .store import Store
 
 logger = logging.getLogger("pacik_agent.storage")
 _generation = {"value": None}
+_lock = threading.Lock()  # requests run in a thread pool; one upload at a time
 
 
 def _blob():
@@ -45,7 +47,8 @@ def persist(store: Store):
     blob = _blob()
     if blob is None:
         return
-    store.checkpoint()
-    blob.upload_from_filename(store.path, if_generation_match=_generation["value"])
-    blob.reload()
-    _generation["value"] = blob.generation
+    with _lock:
+        store.checkpoint()
+        blob.upload_from_filename(store.path, if_generation_match=_generation["value"])
+        blob.reload()
+        _generation["value"] = blob.generation

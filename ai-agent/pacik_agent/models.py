@@ -31,6 +31,7 @@ class ListingRecord:
     photo_allowed: bool = False
     seller_type_declared: str | None = None  # "owner" | "agent" | None, as the source states it
     published_at: date | None = None  # date the source says the listing went up
+    published_ts: str | None = None  # the same with time (ISO, UTC), when the source gives it
     observed_at: date | None = None  # date of this observation (defaults to today)
     contact_name: str | None = None
     contact_phone: str | None = None

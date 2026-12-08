@@ -5,12 +5,15 @@ Legal basis (checked 2026-12-08, owner decision the same day):
   the listing pages.
 - The rules (in force 11.07.2026) forbid obtaining *user data* (6.2.1, 5.16, 7.5).
   So this connector reads listing facts only: address, area, rooms, floor, price,
-  date, the opening words of the text, and the link. No phone numbers, no names,
-  no photos (owned by the advertiser). The agent opens the link and sees the
-  phone on ss.com himself.
+  date, the opening words of the text, the link and the link to the main photo
+  (shown in the owner's Telegram card; the image itself is not stored). No phone
+  numbers, no names. The agent opens the link and sees the phone on ss.com himself.
 - Polite access: one request per feed, a pause between feeds, an honest
-  User-Agent, hourly at most (each feed holds the 20 newest listings, which
-  cover 7+ hours in every category we read).
+  User-Agent. FAST_FEEDS (the owner's priority segments) are read every 2 minutes,
+  the rest every 10 (owner's 24/7 spec, 2026-12-08). Each feed holds the 20 newest
+  listings; Riga flats can fill that in under an hour at midday, which is why the
+  central districts have their own feeds. A feed whose oldest item is newer than the
+  previous read is reported as a possible gap.
 
 Limits: RSS only shows new or re-bumped listings, so price changes are seen only
 when a listing reappears, and "removed" cannot be detected (not a full snapshot).
@@ -22,6 +25,7 @@ import re
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import timezone
 from email.utils import parsedate_to_datetime
 
 from .models import ListingRecord
@@ -32,9 +36,12 @@ logger = logging.getLogger("pacik_agent.sscom")
 
 BASE = "https://www.ss.com/lv/real-estate/"
 USER_AGENT = "PACIK-AI-Agent/0.1 (+https://pacik.lv; RSS reader)"
-DEFAULT_FEEDS = [
-    "flats/riga/all/sell", "flats/riga-region/all/sell", "flats/jurmala/all/sell",
+FAST_FEEDS = [
+    "flats/riga/centre/sell", "flats/riga/vecriga/sell", "flats/riga/grizinkalns/sell",
     "homes-summer-residences/riga/all/sell", "homes-summer-residences/riga-region/all/sell",
+]
+DEFAULT_FEEDS = FAST_FEEDS + [
+    "flats/riga/all/sell", "flats/riga-region/all/sell", "flats/jurmala/all/sell",
     "homes-summer-residences/jurmala/all/sell",
     "plots-and-lands/riga/all/sell", "plots-and-lands/riga-region/all/sell",
 ]
@@ -103,9 +110,13 @@ def parse_item(item: ET.Element, feed: str) -> ListingRecord | None:
     floor_text = first("Stāvs") or ""
     title = re.sub(r"\s+", " ", item.findtext("title") or "").strip()
     try:
-        published = parsedate_to_datetime(item.findtext("pubDate")).date()
+        stamp = parsedate_to_datetime(item.findtext("pubDate"))
+        published = stamp.date()
+        published_ts = stamp.astimezone(timezone.utc).isoformat(timespec="seconds")
     except (TypeError, ValueError):
-        published = None
+        published, published_ts = None, None
+    thumb = re.search(r'src="(https://i\.ss\.com/gallery/[0-9/]+/[a-z0-9_\-]+)\.t\.jpg"',
+                      item.findtext("description") or "")
     street = _street(fields)
     city = _locality(region, fields)
     district = (fields.get("Pagasts") or fields.get("Pilsēta") or [""])[0] if region in CITY_BY_REGION else ""
@@ -126,7 +137,10 @@ def parse_item(item: ET.Element, feed: str) -> ListingRecord | None:
         description=title + (f" [{district}]" if district else "") + (
             f" Sērija: {first('Sērija')}." if first("Sērija") else ""),
         url=link,
+        photo_url=f"{thumb.group(1)}.800.jpg" if thumb else None,
+        photo_allowed=bool(thumb),
         published_at=published,
+        published_ts=published_ts,
         extra={"feed": feed, "series": first("Sērija"), "district": district},
     )
 
@@ -136,7 +150,7 @@ class SsComRssSource(Source):
         key="ss_com", name="SS.COM (RSS)", enabled=True, full_snapshot=False,
         legal_basis="Publiskas RSS plūsmas; robots.txt neaizliedz. Noteikumi aizliedz lietotāju datu iegūšanu "
                     "(6.2.1, 7.5) — tāpēc netiek ņemti tālruņi, vārdi un foto.",
-        status_note="ss.com neatbild Google Cloud serveriem, tāpēc plūsmas katru stundu nolasa īpašnieka dators "
+        status_note="ss.com neatbild Google Cloud serveriem, tāpēc plūsmas ik pēc 2–10 minūtēm nolasa īpašnieka dators "
                     "(ai-agent/tools/sscom_uploader.py) un nosūta aģentam. Tālruni skaties pašā sludinājumā.")
 
     def __init__(self, feeds: list[str] | None = None, fetch=None, pause_s: float = PAUSE_S):

@@ -10,7 +10,7 @@ Definitions (shown to the agent in the dashboard as well):
   source was removed or went stale.
 """
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import classify
 from .models import ListingRecord
@@ -142,18 +142,21 @@ def ingest(store: Store, tenant_id: str, rec: ListingRecord, today: date | None 
         cur = conn.execute(
             "INSERT INTO listings (tenant_id, property_id, source, source_id, url, title, description, price, "
             "photo_url, seller_type_declared, contact_name, contact_phone, contact_email, contact_allowed, "
-            "declared_intent, published_at, first_seen, last_seen, relisted_from, is_demo) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "declared_intent, published_at, first_seen, last_seen, relisted_from, is_demo, detected_at, "
+            "published_ts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (tenant_id, property_id, rec.source, rec.source_id, rec.url, rec.title, rec.description, rec.price,
              rec.photo_url, rec.seller_type_declared, rec.contact_name, phone, rec.contact_email,
              int(rec.contact_allowed), rec.declared_intent, iso(rec.published_at), iso(first_seen),
-             iso(observed), relisted_from, int(rec.is_demo)),
+             iso(observed), relisted_from, int(rec.is_demo),
+             datetime.now(timezone.utc).isoformat(timespec="seconds"), rec.published_ts),
         )
         listing_id = cur.lastrowid
         if rec.price is not None:
             conn.execute("INSERT INTO price_history (listing_id, observed_at, price) VALUES (?,?,?)",
                          (listing_id, iso(observed), rec.price))
     reclassify_seller(store, tenant_id, listing_id)
+    from . import segments
+    segments.assign(store, tenant_id, [listing_id])
     return {"action": "created", "listing_id": listing_id, "property_id": property_id,
             "duplicate_of": duplicate_of, "relisted_from": relisted_from}
 

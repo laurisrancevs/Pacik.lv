@@ -180,6 +180,24 @@ class Store:
         if path != ":memory:":
             self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    MIGRATIONS = [  # (table, column, type) added after the first deployment
+        ("listings", "detected_at", "TEXT"),          # UTC time the agent first saw the advert
+        ("listings", "published_ts", "TEXT"),         # source's own publish/bump time, if given
+        ("listings", "segment", "INTEGER"),           # owner's priority tier 1-5 (segments.py)
+        ("listings", "segment_label", "TEXT"),
+        ("alerts_sent", "message_id", "INTEGER"),     # Telegram message, to reply to it in stage 2
+    ]
+
+    def _migrate(self):
+        with self._lock:
+            for table, column, kind in self.MIGRATIONS:
+                have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+                if column not in have:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS ix_listings_detected ON listings(tenant_id, detected_at)")
+            self.conn.commit()
 
     @contextmanager
     def tx(self):

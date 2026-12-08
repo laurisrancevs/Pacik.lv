@@ -127,6 +127,11 @@ class AgentService:
             "title": listing["title"],
             "description": listing["description"],
             "photo_url": listing["photo_url"],
+            "segment": listing["segment"],
+            "segment_label": listing["segment_label"],
+            "detected_at": listing["detected_at"],
+            "published_ts": listing["published_ts"],
+            "relisted_from": listing["relisted_from"],
             "property_type": prop["property_type"],
             "address": prop["address"],
             "city": prop["city"],
@@ -175,8 +180,14 @@ class AgentService:
 
     def leads(self, *, min_score: int = 0, limit: int = 50, property_type: str | None = None,
               include_agents: bool = False, only_price_drops: bool = False, source: str | None = None,
-              since: str | None = None, status: str = "active", callable_only: bool = False) -> list[dict]:
-        """callable_only: leave out adverts whose seller asks agents not to call, and ignored leads."""
+              since: str | None = None, status: str = "active", callable_only: bool = False,
+              max_segment: int | None = None, detected_since: str | None = None, seller: str | None = None,
+              order: str = "score") -> list[dict]:
+        """callable_only: leave out adverts whose seller asks agents not to call, and ignored leads.
+
+        max_segment: owner's priority tiers 1..n (segments.py); detected_since: UTC ISO time;
+        seller: owner|agent|unknown; order: score | newest.
+        """
         sql = ["SELECT l.id FROM listings l JOIN properties p ON p.id=l.property_id WHERE l.tenant_id=?"]
         params: list = [self.tenant]
         if status:
@@ -193,6 +204,15 @@ class AgentService:
         if since:
             sql.append("AND l.first_seen>=?")
             params.append(since)
+        if max_segment:
+            sql.append("AND COALESCE(l.segment,5)<=?")
+            params.append(max_segment)
+        if detected_since:
+            sql.append("AND l.detected_at>=?")
+            params.append(detected_since)
+        if seller:
+            sql.append("AND COALESCE(l.seller_type,'unknown')=?")
+            params.append(seller)
         if callable_only:
             sql.append("AND COALESCE(l.contact_outcome,'') NOT IN ('ignored','signed','has_agent','not_interested') "
                        "AND l.id NOT IN (SELECT listing_id FROM listing_pages WHERE do_not_contact=1)")
@@ -203,7 +223,8 @@ class AgentService:
             sql.append("AND l.id IN (SELECT listing_id FROM price_history GROUP BY listing_id "
                        "HAVING MAX(price) > (SELECT price FROM listings WHERE id=listing_id))")
         # One card per property: the best-scored listing represents the duplicates.
-        sql.append("ORDER BY COALESCE(l.score,0) DESC, l.last_seen DESC")
+        sql.append("ORDER BY l.detected_at DESC, l.id DESC" if order == "newest"
+                   else "ORDER BY COALESCE(l.score,0) DESC, COALESCE(l.segment,5), l.last_seen DESC")
         cards, seen_props = [], set()
         for row in self.store.query(" ".join(sql), params):
             card = self.card(row["id"])
