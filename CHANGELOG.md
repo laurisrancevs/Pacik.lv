@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08
+- Address autocomplete: matches word starts instead of any substring ("Miera" no longer lists farmsteads in "Valmieras nov."), ignores diacritics ("brivibas" finds "Brīvības"), ranks street addresses and Rīga first with house numbers in natural order. New `address_search.py`, a sorted index built at startup (~3 s, ~100 MB); typical query 1–10 ms.
+- The suggestion list no longer hides behind the data-facts band below the search box.
+
 ## 2026-12-06
 - Privacy policy and site footer: contact e-mail changed to infoparcik@gmail.com (controller stays "Lauris, PACIK.LV uzturētājs").
 - "Piesakies konsultācijai" now opens a short contacts-only form (name, phone, e-mail, privacy consent). It is stored as a `submissions` document with `kind: "consultation"` (new Firestore rule shape) and synced to Pipedrive as a WARM lead "Konsultācija, <name>" with a call activity and no valuation.

@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
+import address_search
 import crm
 import data_refresh
 import market
@@ -37,6 +38,7 @@ CADASTRE_DB_FILE = "cadastre/cadastre.db"
 CADASTRE_DB_PATH = "/tmp/cadastre.db"
 
 addresses = []
+address_index = address_search.AddressSearch([])
 transactions = []
 ss_listings = []
 price_index = {}
@@ -154,7 +156,7 @@ def time_adjustment_factor(address, sale_date, as_of):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global addresses, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
+    global addresses, address_index, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
 
     try:
         client = storage.Client()
@@ -182,6 +184,7 @@ async def lifespan(app: FastAPI):
             )
 
         addresses = list(address_reader)
+        address_index = address_search.AddressSearch(addresses)
 
         logger.info(
             "Ielādēti %s adrešu ieraksti",
@@ -666,24 +669,9 @@ def search_address(
             detail="Adrešu dati nav ielādēti"
         )
 
-    query = q.casefold().strip()
-    results = []
-
-    for row in addresses:
-        address = row.get("STD", "") or ""
-
-        if query in address.casefold():
-            results.append({
-                "address": address,
-                "object_code": row.get("KODS", "")
-            })
-
-            if len(results) >= 10:
-                break
-
     return {
         "query": q,
-        "results": results
+        "results": address_index.search(q[:200])
     }
 
 

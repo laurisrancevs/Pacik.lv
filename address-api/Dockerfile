@@ -10,6 +10,7 @@ COPY cadastre_indexer.py .
 COPY property_models.py .
 COPY property_profile.py .
 COPY crm.py .
+COPY address_search.py .
 COPY market.py .
 COPY retention.py .
 COPY data_refresh.py .
