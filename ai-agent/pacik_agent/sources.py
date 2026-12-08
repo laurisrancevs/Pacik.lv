@@ -130,6 +130,16 @@ class PacikSubmissionsSource(Source):
                                        database=os.environ.get("FIRESTORE_DATABASE", "pacik-eu"))
         return self.db
 
+    def change_marker(self) -> str:
+        """Newest createdAt in submissions and leadEvents: 2 document reads instead of a full scan."""
+        db = self._client()
+        from google.cloud.firestore import Query
+        parts = []
+        for name in ("submissions", "leadEvents"):
+            docs = list(db.collection(name).order_by("createdAt", direction=Query.DESCENDING).limit(1).stream())
+            parts.append(f"{docs[0].id}@{_ts((docs[0].to_dict() or {}).get('createdAt')).isoformat()}" if docs else "-")
+        return "|".join(parts)
+
     def fetch(self):
         db = self._client()
         since = datetime.now(timezone.utc) - timedelta(days=self.days)

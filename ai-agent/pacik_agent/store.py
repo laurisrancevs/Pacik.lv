@@ -88,6 +88,16 @@ CREATE TABLE IF NOT EXISTS crm_links (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS alerts_sent (
+    tenant_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    listing_id INTEGER,
+    at TEXT NOT NULL,
+    delivered INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     tenant_id TEXT NOT NULL,
     key TEXT NOT NULL,

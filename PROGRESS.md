@@ -77,7 +77,7 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - **From Cloud Run, ss.com times out on every feed.** It blocks data-centre traffic. The hourly job `pacik-agent-sscom` is created but paused. We do not route around the block. Owner decision needed on the access route.
 - The owner chose to run the reading from his own computer, knowing ss.com may see it as working around the block. Setup:
   - `tools/sscom_uploader.py` in `%LOCALAPPDATA%\PACIK`;
-  - Windows task "PACIK ss.com lasitajs", hourly;
+  - Windows task "PACIK ss.com lasitajs", every 30 minutes since 2026-12-08 (was hourly);
   - endpoint `/api/v1/import/sscom-feeds`.
   The task runs only while the PC is on and the owner is logged in.
 - First real runs (2026-12-08):
@@ -140,9 +140,17 @@ Branch: `feature/pacik-ai-agent`. Code: `ai-agent/` (see `ai-agent/README.md`). 
 - Tests: 59 passed (Pipedrive faked; live mode tested against the fake: person, lead, note and activity, in that order, and only once).
 - **Waiting for the owner:** try a draft in test mode, then say whether to switch to live mode.
 
+## 2026-12-08 — Phase 2: continuous monitoring (owner: "dari visus 3 punktus, ss.com ik pēc 30 minūtēm")
+
+- PACIK.LV import every 15 minutes: Cloud Scheduler `pacik-agent-pacik-import` → `/internal/import/pacik-submissions`. A change marker (newest submission and lead event) skips the full Firestore scan when nothing is new. Verified live: the first run imported 14 updates; the second run skipped in 0.17 s.
+- Instant Telegram alerts (`pacik_agent/alerts.py`): "wants to sell soon" PACIK.LV owners, new HOT leads, ≥5 % price cuts on WARM/HOT. Each is sent once, quiet 22:00–08:00. The first run marks only. Verified live: the first run marked 1 event and sent nothing (by design).
+- ss.com PC task: every 30 minutes, also on battery.
+- **Found and fixed:** the PC task had been failing since install (result code 2). The script copy in `%LOCALAPPDATA%\PACIK` was written from Claude's sandbox and is not visible to Windows Task Scheduler; the earlier successful log lines were manual test runs. The owner copies the script once from the repo (command in the report). Until then ss.com is read only by hand.
+- Cost: one more Cloud Scheduler job (about 0.10 USD/month). The rest stays in free tiers.
+- Deployed revision `pacik-ai-agent-00015-4gj`. Tests: 63 passed.
+
 ## Next tasks (phase 2)
 
-1. Scheduled PACIK.LV import.
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
 5. Manual property entry form in the dashboard.

@@ -750,3 +750,73 @@ def test_daily_plan_shows_crm_drafts(svc):
     crm.create_draft(svc.store, "default", card, crm.lookup(svc.store, card, FakePipedrive()), "test")
     text = "\n".join(daily_plan.render(daily_plan.build(svc)))
     assert "CRM melnraksti" in text and "20000009" not in text and "Slepens" not in text
+
+
+# ------------------------------------------------------------ instant alerts
+
+from pacik_agent import alerts  # noqa: E402
+
+RIGA = alerts.RIGA
+DAY = datetime(2026, 12, 8, 12, 0, tzinfo=RIGA)
+NIGHT = datetime(2026, 12, 8, 23, 30, tzinfo=RIGA)
+
+
+class _AlertBot:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, chat_id, text):
+        self.sent.append(text)
+
+
+def _pacik_sell_soon(svc, sid, area):
+    r = pipeline.ingest(svc.store, "default", rec(source="pacik_submissions", source_id=sid, area=area,
+                                                  contact_allowed=True, contact_phone="29999998",
+                                                  contact_name="Slepens", declared_intent="sell_soon",
+                                                  price=None, observed_at=date.today()))
+    svc.rescore([r["listing_id"]])
+    return r["listing_id"]
+
+
+def test_alerts_first_run_marks_only_then_sends_new_once(svc):
+    _pacik_sell_soon(svc, "s1", 40)
+    bot = _AlertBot()
+    first = alerts.notify(svc, bot, 1, now=DAY)
+    assert first == {"new": 1, "sent": 0, "reason": "first_run"} and not bot.sent
+    _pacik_sell_soon(svc, "s2", 61)
+    assert alerts.notify(svc, bot, 1, now=DAY)["sent"] == 1
+    text = "\n".join(bot.sent)
+    assert "grib pārdot drīz" in text and "29999998" not in text and "Slepens" not in text
+    assert alerts.notify(svc, bot, 1, now=DAY)["new"] == 0  # never twice
+
+
+def test_alerts_quiet_hours_and_unlinked(svc):
+    _pacik_sell_soon(svc, "s1", 40)
+    alerts.notify(svc, None, None, now=DAY)  # first run
+    _pacik_sell_soon(svc, "s2", 61)
+    bot = _AlertBot()
+    assert alerts.notify(svc, bot, 1, now=NIGHT)["reason"] == "quiet_hours" and not bot.sent
+    _pacik_sell_soon(svc, "s3", 75)
+    assert alerts.notify(svc, None, None, now=DAY)["reason"] == "telegram_not_linked"
+    assert alerts.notify(svc, bot, 1, now=DAY)["new"] == 0  # marked, not re-sent in the morning
+
+
+def test_alerts_price_drop_on_priority_listing(svc):
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)
+    first = pipeline.ingest(svc.store, "default", rec(source="ss_com", source_id="d1", price=140_000,
+                                                      description="bez starpniekiem, cena runājama",
+                                                      observed_at=date(2026, 9, 1)))
+    pipeline.ingest(svc.store, "default", rec(source="ss_com", source_id="d1", price=125_000,
+                                              description="bez starpniekiem, cena runājama",
+                                              observed_at=date(2026, 12, 7)))
+    lid = first["listing_id"]
+    with svc.store.tx() as conn:  # a WARM listing: the drop is the event (a HOT one alerts as HOT)
+        conn.execute("UPDATE listings SET score=55 WHERE id=?", (lid,))
+    assert f"drop:{lid}:125000" in [e[0] for e in alerts.events(svc)]
+    bot = _AlertBot()
+    assert alerts.notify(svc, bot, 1, now=DAY)["sent"] == 1
+
+
+def test_internal_pacik_import_closed_without_config(client):
+    assert client.post("/internal/import/pacik-submissions").status_code == 404

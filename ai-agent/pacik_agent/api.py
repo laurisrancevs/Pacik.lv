@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from . import crm, daily_plan, retention, telegram
+from . import alerts, crm, daily_plan, retention, telegram
 from .models import CONTACT_OUTCOMES
 from .sources import CsvExportSource, PacikSubmissionsSource, all_sources_info
 from .sscom import SsComRssSource
@@ -139,6 +139,18 @@ async def import_csv(file: UploadFile = File(...), value: bool = True, actor: st
     return stats
 
 
+def _alert() -> dict:
+    """Instant alerts after an import. Never lets a Telegram problem fail the import."""
+    svc = service()
+    try:
+        chat_id = telegram.get_setting(svc.store, svc.tenant, "telegram_chat_id")
+        token = telegram.bot_token() if chat_id is not None else None
+        return alerts.notify(svc, telegram.Telegram(token) if token else None, chat_id)
+    except Exception as err:
+        logging.getLogger("pacik_agent").warning("alerts failed: %s", type(err).__name__)
+        return {"error": type(err).__name__}
+
+
 @app.post("/api/v1/import/pacik-submissions")
 def import_submissions(value: bool = True, actor: str = Depends(require_token)):
     try:
@@ -146,8 +158,27 @@ def import_submissions(value: bool = True, actor: str = Depends(require_token)):
     except Exception as err:
         logging.getLogger("pacik_agent").exception("submissions import failed")
         raise HTTPException(502, f"PACIK.LV pieteikumus neizdevās nolasīt: {type(err).__name__}")
+    stats["alerts"] = _alert()
     persist(service().store)
     return stats
+
+
+@app.post("/internal/import/pacik-submissions", include_in_schema=False)
+def scheduled_import_submissions(request: Request, force: bool = False):
+    """Every 15 minutes (Cloud Scheduler). Skips the full Firestore scan when nothing new arrived."""
+    verify_scheduler(request)
+    svc = service()
+    source = PacikSubmissionsSource()
+    marker = source.change_marker()
+    if not force and marker == telegram.get_setting(svc.store, svc.tenant, "pacik_import_marker"):
+        return {"skipped": "no_changes"}
+    stats = svc.run_import(source)
+    telegram.set_setting(svc.store, svc.tenant, "pacik_import_marker", marker)
+    stats["alerts"] = _alert()
+    persist(svc.store)
+    logging.getLogger("pacik_agent").info("pacik import: %s",
+                                          {k: v for k, v in stats.items() if not isinstance(v, list)})
+    return {k: v for k, v in stats.items() if k != "problems"}
 
 
 @app.post("/api/v1/rescore")
@@ -188,6 +219,7 @@ def run_retention(request: Request, dry_run: bool = False):
 
 def _import_sscom() -> dict:
     stats = service().run_import(SsComRssSource())
+    stats["alerts"] = _alert()
     persist(service().store)
     return stats
 
@@ -231,6 +263,7 @@ def import_sscom_feeds(body: FeedsIn, actor: str = Depends(require_token)):
     source = SsComRssSource(feeds=list(feeds), fetch=lambda url: feeds[_feed_of(url)].encode(), pause_s=0)
     stats = service().run_import(source)
     service().store.audit(service().tenant, actor, "import_sscom_push", None, {"feeds": len(feeds)})
+    stats["alerts"] = _alert()
     persist(service().store)
     return {k: v for k, v in stats.items() if k != "problems"} | {"problems": len(stats["problems"])}
 

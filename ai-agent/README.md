@@ -22,7 +22,7 @@ Phase 1 (MVP) is deterministic code with no LLM. Nothing contacts owners automat
 |---|---|
 | Authorised CSV export / partner feed | **Connected.** Every row needs `authorized_source=true`. |
 | PACIK.LV valuation leads (Firestore `pacik-eu`, privacy consent only) | **Connected.** The service account needs `roles/datastore.viewer`. |
-| SS.COM | **Connected (2026-12-08, owner decision).** ss.com does not answer Cloud Run, so the owner's PC reads the RSS feeds hourly and posts them to the agent: `tools/sscom_uploader.py`, Windows task "PACIK ss.com lasitajs". The owner chose this knowing ss.com may see it as working around its data-centre block. The Cloud Scheduler job `pacik-agent-sscom` stays paused. |
+| SS.COM | **Connected (2026-12-08, owner decision).** ss.com does not answer Cloud Run, so the owner's PC reads the RSS feeds every 30 minutes (while it is on, also on battery) and posts them to the agent: `tools/sscom_uploader.py`, Windows task "PACIK ss.com lasitajs". The owner chose this knowing ss.com may see it as working around its data-centre block. The Cloud Scheduler job `pacik-agent-sscom` stays paused. |
 | Facebook Marketplace / groups | Not connected: Meta's terms forbid automated collection, and there is no API. |
 | City24 / cenubanka.lv | Not connected: needs a written agreement. |
 | Pipedrive (read, duplicate check) | Phase 2. The existing site sync already pushes PACIK.LV leads. |
@@ -169,6 +169,18 @@ The agent never writes to Pipedrive by itself. Every CRM record is a **draft** t
 - Endpoints: `GET /api/v1/crm/status`, `GET /api/v1/leads/{id}/crm`, `POST /api/v1/leads/{id}/contact`, `POST /api/v1/leads/{id}/crm/draft`, `GET /api/v1/crm/actions`, `POST /api/v1/crm/actions/{id}/approve|reject`.
 
 To switch to live mode (only after the owner says so), add `,AGENT_CRM_MODE=live` to `--set-env-vars` in the deploy command.
+
+### Instant alerts and 15-minute PACIK.LV import (since 2026-12-08)
+
+- Cloud Scheduler `pacik-agent-pacik-import` (`*/15 * * * *`, Europe/Riga) calls `POST /internal/import/pacik-submissions` with OIDC. It first reads only the newest document of `submissions` and `leadEvents` (2 reads). When nothing changed it returns `skipped` without the full Firestore scan, which keeps it inside the free tier.
+- After every import (this job, the PC's ss.com upload, manual imports) `pacik_agent/alerts.py` sends a Telegram message for new events:
+  - a PACIK.LV owner who answered "wants to sell soon" and has not been called;
+  - a new HOT lead (score ≥ 70);
+  - a price cut of ≥ 5 % on a WARM/HOT listing.
+- Each event is sent once (table `alerts_sent`, kept 180 days, removed with the lead by retention).
+- 22:00–08:00 Riga nothing is sent; the 07:00 plan covers those events.
+- The first run only marks existing events, so a newly linked chat is not flooded.
+- Property facts only: no names, phones or e-mails.
 
 ### Open the dashboard
 
