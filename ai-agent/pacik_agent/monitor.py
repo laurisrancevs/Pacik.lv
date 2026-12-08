@@ -77,7 +77,7 @@ def stats(store, tenant: str, now: datetime | None = None) -> dict:
     since = riga_midnight.astimezone(timezone.utc).isoformat(timespec="seconds")
     q = store.one
     by_segment = {r["segment"]: r["n"] for r in store.query(
-        "SELECT COALESCE(segment,5) segment, COUNT(*) n FROM listings WHERE tenant_id=? AND source='ss_com' "
+        "SELECT COALESCE(segment,6) segment, COUNT(*) n FROM listings WHERE tenant_id=? AND source='ss_com' "
         "AND detected_at>=? GROUP BY 1", (tenant, since))}
     sellers = {r["s"]: r["n"] for r in store.query(
         "SELECT COALESCE(seller_type,'unknown') s, COUNT(*) n FROM listings WHERE tenant_id=? AND source='ss_com' "

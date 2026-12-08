@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- PACIK AI Agent: instant Telegram alerts now also for the rest of Riga (new tier 5: flats outside the centre, land); no AI follow-up unless the seller looks like the owner. Segments are recomputed once on start-up.
 - PACIK AI Agent: dashboard tab "Monitorings" (PC status, feeds, today's numbers, review list of likely agents); owner/agent correction buttons on the lead card; locked service start-up (fixes a double migration on cold start); monthly cost estimate in PROGRESS.md.
 - PACIK AI Agent: owner/agency filter — five seller classes with reasons, ss.com company block ("Uzņēmums", logo, WWW) read on the owner's PC as yes/no signals, learned agency names, photo watermarks via Gemini; agencies never reach Telegram, likely agents go to a review list (/parbaude).
 - PACIK AI Agent: 24/7 ss.com monitor — priority segments (central Riga flats, Riga and Pierīga houses), feeds every 2 minutes, instant two-stage Telegram alerts with photo, Telegram commands (/new, /centrs, /majas, /hot, …), 08:00 plan and 20:00 summary, watchdog when the PC stops sending.

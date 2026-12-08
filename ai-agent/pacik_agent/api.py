@@ -43,6 +43,10 @@ def service() -> AgentService:
         store = open_store()
         valuer = None if os.environ.get("AGENT_DISABLE_VALUATION") == "1" else PacikValuationClient()
         svc = AgentService(store, valuer)
+        if telegram.get_setting(store, svc.tenant, "segments_version") != segments.VERSION:
+            segments.assign(store, svc.tenant, [r["id"] for r in store.query(
+                "SELECT id FROM listings WHERE tenant_id=?", (svc.tenant,))])  # tiers changed
+            telegram.set_setting(store, svc.tenant, "segments_version", segments.VERSION)
         segments.assign(store, svc.tenant)  # listings stored before segments existed
         from . import sellers
         tenant = svc.tenant

@@ -61,7 +61,7 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
         "SELECT l.id, l.url FROM listings l LEFT JOIN listing_pages p ON p.listing_id=l.id "
         "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.listing_id IS NULL "
         "AND l.url IS NOT NULL AND NOT (COALESCE(l.seller_type,'')='agent' AND l.seller_confidence>=?) "
-        "ORDER BY CASE WHEN l.first_seen >= date('now','-2 days') THEN 0 ELSE 1 END, COALESCE(l.segment,5), "
+        "ORDER BY CASE WHEN l.first_seen >= date('now','-2 days') THEN 0 ELSE 1 END, COALESCE(l.segment,6), "
         "l.first_seen DESC, l.id DESC LIMIT ?", (tenant, AGENT_CONFIDENCE_SKIP, limit))]
     # read lately but never analysed (e.g. the photo upload failed): retry while the budget allows
     if len(items) < limit and not budget(store, tenant, "listing", today):
@@ -70,7 +70,7 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
             "SELECT l.id, l.url FROM listings l JOIN listing_pages p ON p.listing_id=l.id "
             "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.page_status='ok' "
             "AND p.do_not_contact=0 AND p.fetched_at>=? "
-            f"AND (COALESCE(l.segment,5)<={AI_MAX_SEGMENT} OR l.seller_type='owner') "
+            f"AND (COALESCE(l.segment,6)<={AI_MAX_SEGMENT} OR l.seller_type='owner') "
             "AND NOT (COALESCE(l.seller_type,'')='agent' AND l.seller_confidence>=?) "
             "AND NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.listing_id=l.id AND a.tenant_id=l.tenant_id "
             "AND a.kind='listing') ORDER BY p.fetched_at DESC LIMIT ?",
@@ -81,7 +81,7 @@ def work(svc: AgentService, limit: int = PAGES_PER_RUN, today: date | None = Non
             "SELECT l.id, l.url FROM listings l JOIN listing_pages p ON p.listing_id=l.id "
             "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' AND p.page_status='ok' "
             "AND p.seller_signals_json IS NULL AND l.seller_class_manual=0 AND p.fetched_at<? "
-            "ORDER BY COALESCE(l.segment,5), l.first_seen DESC LIMIT ?", (tenant, FILTER_SINCE, limit - len(items)))
+            "ORDER BY COALESCE(l.segment,6), l.first_seen DESC LIMIT ?", (tenant, FILTER_SINCE, limit - len(items)))
             if r["id"] not in have]
     if len(items) < limit:
         for r in store.query(
@@ -240,7 +240,7 @@ def photos_wanted(svc: AgentService, listing_id: int, today: date | None = None)
         return []
     if listing["seller_type"] == "agent" and (listing["seller_confidence"] or 0) >= AGENT_CONFIDENCE_SKIP:
         return []
-    if (listing["segment"] or 5) > AI_MAX_SEGMENT and listing["seller_type"] != "owner":
+    if (listing["segment"] or 6) > AI_MAX_SEGMENT and listing["seller_type"] != "owner":
         return []
     if store.one("SELECT 1 FROM ai_analyses WHERE listing_id=? AND kind='listing' AND input_hash=? AND status='ok'",
                  (listing_id, _analysis_key(page))):

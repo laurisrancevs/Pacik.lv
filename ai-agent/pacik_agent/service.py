@@ -208,7 +208,7 @@ class AgentService:
             sql.append("AND l.first_seen>=?")
             params.append(since)
         if max_segment:
-            sql.append("AND COALESCE(l.segment,5)<=?")
+            sql.append("AND COALESCE(l.segment,6)<=?")
             params.append(max_segment)
         if detected_since:
             sql.append("AND l.detected_at>=?")
@@ -231,7 +231,7 @@ class AgentService:
         # One card per property: the best-scored listing represents the duplicates.
         sql.append("ORDER BY l.detected_at DESC, l.id DESC" if order == "newest"
                    else "ORDER BY COALESCE(l.score,0) DESC, CASE l.seller_class WHEN 'OWNER_CONFIRMED' THEN 0 "
-                        "WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, COALESCE(l.segment,5), l.last_seen DESC")
+                        "WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, COALESCE(l.segment,6), l.last_seen DESC")
         cards, seen_props = [], set()
         for row in self.store.query(" ".join(sql), params):
             card = self.card(row["id"])

@@ -301,7 +301,8 @@ How the score works:
 | 2 | Houses in Riga |
 | 3 | Houses in Pierīga |
 | 4 | Jūrmala, terraced and semi-detached houses, new builds |
-| 5 | Everything else (still monitored) |
+| 5 | The rest of Riga (flats outside the centre, land): announced instantly too (owner, 2026-12-08), AI only when the seller looks like the owner, so no follow-up message otherwise |
+| 6 | Everything else (still monitored, not announced) |
 
 **Rhythm.** The PC task runs every 10 minutes, and each run loops for 9.5 minutes.
 

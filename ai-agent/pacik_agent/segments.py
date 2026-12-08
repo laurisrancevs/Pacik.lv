@@ -5,7 +5,9 @@ Tier 1  flats in central Riga: Centrs (incl. Klusais centrs), Vecrīga, Grīziņ
 Tier 2  private houses in Riga (all districts; Mežaparks, Teika, … named by the owner).
 Tier 3  private houses in Pierīga (all of ss.com's "Rīgas rajons").
 Tier 4  Jūrmala (flats and houses), terraced / semi-detached houses, new builds.
-Tier 5  everything else: still monitored and scored, just not announced instantly.
+Tier 5  the rest of Riga (flats outside the centre, land): announced instantly too
+        (owner, 2026-12-08), but without AI analysis to keep the cost capped.
+Tier 6  everything else: still monitored and scored, just not announced instantly.
 
 ss.com has no own districts for Skanste, Avotu and Brasa (they sit under Centrs,
 Čiekurkalns, Teika …), so those are also matched by name in the advert's text.
@@ -18,7 +20,9 @@ from .normalize import strip_accents
 CENTRE_DISTRICTS = {"centre", "vecriga", "grizinkalns"}
 CENTRE_WORDS = ("skanste", "avotu", "brasa", "klusais centrs", "klusaja centra", "kluso centru")
 LABELS = {1: "Rīgas centrs — dzīvoklis", 2: "Māja Rīgā", 3: "Māja Pierīgā", 4: "Jūrmala / rindu māja / jaunbūve",
-          5: "Cits"}
+          5: "Rīga", 6: "Cits"}
+VERSION = "2026-12-08.2"  # bump when the tiers change: stored segments are recomputed on start-up
+ALERT_MAX_SEGMENT = 5     # tiers announced instantly in Telegram
 DISTRICT_LV = {
     "centre": "Centrs", "vecriga": "Vecrīga", "grizinkalns": "Grīziņkalns", "mezhapark": "Mežaparks",
     "teika": "Teika", "agenskalns": "Āgenskalns", "imanta": "Imanta", "zolitude": "Zolitūde",
@@ -52,7 +56,10 @@ def classify(property_type: str, source_id: str, text: str = "", series: str | N
     if property_type in ("apartment", "house") and (_TERRACED.search(text or "") or _NEW_BUILD.search(text or "")
                                                     or (series or "").lower().startswith("jaun")):
         return 4, "Rindu māja / jaunbūve" if _TERRACED.search(text or "") else "Jaunbūve"
-    return 5, LABELS[5]
+    if region == "riga":
+        kind = {"apartment": "dzīvoklis", "house": "māja", "land": "zeme"}.get(property_type, "īpašums")
+        return 5, f"Rīga — {DISTRICT_LV.get(district, district.replace('-', ' ').title() or 'Rīga')} ({kind})"
+    return 6, LABELS[6]
 
 
 def assign(store, tenant: str, listing_ids=None) -> int:

@@ -254,6 +254,11 @@ Not measured from billing data yet; check the first full month in the billing co
 
 Revision `pacik-ai-agent-00021-dcd`. Tests: 92 passed. Checked live: /health, /api/v1/monitor/status, /api/v1/sellers/review return 200; dashboard tab and card buttons checked in the local preview.
 
+## 2026-12-08 — Alerts for the rest of Riga (owner: "Jā" to instant alerts for all of Riga)
+
+- New tier 5 "Rīga — <district> (dzīvoklis/zeme)"; "other" moved to tier 6. Tier 5 is announced instantly; AI (and the stage-2 reply) only for owner-looking sellers, so the AI cap is unchanged. Expected ~50 more alerts a day (51 such adverts on 2026-12-08).
+- Tests: 93 passed.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

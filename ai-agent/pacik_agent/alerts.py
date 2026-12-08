@@ -2,7 +2,7 @@
 
 After every import / page read the agent looks for:
 - **new** (stage 1): a new ss.com advert in one of the owner's priority segments
-  (segments.py, tiers 1–4), as soon as its page was read and the seller checked
+  (segments.py, tiers 1–5; tier 5 = rest of Riga, without AI), as soon as its page was read and the seller checked
   (sellers.py; at the latest 10 minutes after detection). Sent with the main photo,
   before the AI analysis. Agency adverts (AGENT_*) and "brokers don't call" adverts are
   not sent at all; UNKNOWN sellers come with a warning.
@@ -26,6 +26,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from . import segments
 from .daily_plan import _line, _pack
 from .service import AgentService
 
@@ -44,7 +45,7 @@ HEADINGS = {
     "pacik": "📝 <b>PACIK.LV: īpašnieks grib pārdot drīz</b> — zvani šodien (kontakts panelī)",
     "hot": "🔥 <b>Jauns HOT klients</b>",
     "drop": "📉 <b>Cena samazināta (≥5 %)</b>",
-    "new": "🆕 <b>Vēl jauni sludinājumi prioritārajos segmentos</b>",
+    "new": "🆕 <b>Vēl jauni sludinājumi</b>",
 }
 TYPE_LV = {"apartment": "Dzīvoklis", "house": "Māja", "land": "Zeme"}
 
@@ -57,6 +58,11 @@ def _utc(text: str | None) -> datetime | None:
     except ValueError:
         return None
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _ai_max_segment() -> int:
+    from .enrich import AI_MAX_SEGMENT
+    return AI_MAX_SEGMENT
 
 
 def stage2_ready(c: dict, now: datetime) -> bool:
@@ -85,7 +91,7 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
     for row in store.query(
             "SELECT l.id FROM listings l LEFT JOIN listing_pages p ON p.listing_id=l.id "
             "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' "
-            "AND COALESCE(l.segment,5)<=4 AND l.detected_at>=? AND COALESCE(l.published_ts, l.detected_at)>=? "
+            f"AND COALESCE(l.segment,6)<={segments.ALERT_MAX_SEGMENT} AND l.detected_at>=? AND COALESCE(l.published_ts, l.detected_at)>=? "
             "AND COALESCE(l.contact_outcome,'')!='ignored' "  # a newly added feed's older adverts are not news
             "AND COALESCE(l.seller_type,'unknown')!='agent' AND COALESCE(p.do_not_contact,0)=0 "
             "AND (p.seller_signals_json IS NOT NULL OR p.page_status IS NOT NULL OR l.detected_at<=?) "
@@ -105,6 +111,9 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
         card = svc.card(row["listing_id"])
         if card and (card.get("seller_type") == "agent" or card.get("do_not_contact")):
             continue  # agency (gets a "fix") or asks brokers not to call: no call card
+        if card and not card.get("analysis") and (card.get("segment") or 6) > _ai_max_segment() \
+                and card.get("seller_type") != "owner":
+            continue  # rest of Riga: no AI analysis, so no second message
         if card and stage2_ready(card, now):
             found[f"enr:{card['id']}"] = (f"enr:{card['id']}", "enriched", card)
     two_stage = {e[2]["id"] for e in found.values()} | {

@@ -1083,12 +1083,14 @@ Iela: <b>Testa iela 9</b><br/>Ist.: <b>2</b><br/>m²: <b>55</b><br/>Stāvs: <b>3
 def test_segments_follow_owner_priorities():
     assert segments.classify("apartment", "real-estate/flats/riga/centre/abc")[0] == 1
     assert segments.classify("apartment", "flats/riga/teika/abc", "Skanstes rajonā, jauns projekts")[0] == 1
-    assert segments.classify("apartment", "flats/riga/teika/abc")[0] == 5
+    assert segments.classify("apartment", "flats/riga/teika/abc") == (5, "Rīga — Teika (dzīvoklis)")
     assert segments.classify("house", "homes-summer-residences/riga/mezhapark/abc") == (2, "Māja Rīgā — Mežaparks")
     assert segments.classify("house", "homes-summer-residences/riga-region/marupes-pag/tiraine/a")[0] == 3
     assert segments.classify("apartment", "flats/jurmala/majori/abc")[0] == 4
     assert segments.classify("house", "homes-summer-residences/other/x/abc", "Rindu māja ar dārzu")[0] == 4
     assert segments.classify("land", "plots-and-lands/riga/centre/abc")[0] == 5
+    assert segments.classify("apartment", "flats/riga-region/salaspils/abc")[0] == 6
+    assert segments.classify("land", "plots-and-lands/riga-region/x/abc")[0] == 6
 
 
 def test_rss_item_gives_photo_time_and_segment(svc):
@@ -1104,13 +1106,13 @@ def test_rss_item_gives_photo_time_and_segment(svc):
     assert row["segment"] == 1 and row["detected_at"] and row["photo_url"].endswith(".800.jpg")
 
 
-def _new_centre_flat(svc, sid="zz1", agent=False, page=True, text="Pārdodu savu dzīvokli"):
+def _new_centre_flat(svc, sid="zz1", agent=False, page=True, text="Pārdodu savu dzīvokli", where="riga/centre"):
     from datetime import timezone as _tz
     from pacik_agent import sellers
     r = pipeline.ingest(svc.store, "default", rec(
-        source="ss_com", source_id=f"real-estate/flats/riga/centre/{sid}", price=120_000, area=55,
+        source="ss_com", source_id=f"real-estate/flats/{where}/{sid}", price=120_000, area=55,
         address=f"Testa iela {len(sid)}{sid[-1]}, Rīga",
-        url=f"https://www.ss.com/msg/lv/real-estate/flats/riga/centre/{sid}.html",
+        url=f"https://www.ss.com/msg/lv/real-estate/flats/{where}/{sid}.html",
         photo_url="https://i.ss.com/gallery/8/1/2/999.800.jpg", photo_allowed=True,
         description=text, observed_at=date.today()))
     lid = r["listing_id"]
@@ -1156,6 +1158,24 @@ def test_two_stage_alert_with_photo_then_reply(svc):
                      ((datetime.now(timezone.utc) - __import__("datetime").timedelta(minutes=15)).isoformat(timespec="seconds"), waiting))
     alerts.notify(svc, bot, 1, now=later)
     assert any("Pārdevējs nav noteikts" in t and "Jauns" in t for t in bot.sent[-3:]), [t[:80] for t in bot.sent]
+
+
+def test_rest_of_riga_announced_once_without_ai(svc):
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)
+    lid = _new_centre_flat(svc, "rr1", where="riga/teika")
+    _new_centre_flat(svc, "rr2", where="riga-region/salaspils")  # outside Riga: lists only
+    bot = _AlertBot()
+    now = datetime.now(RIGA)
+    assert alerts.notify(svc, bot, 1, now=now)["sent"] == 1
+    assert "Jauns · Rīga — Teika (dzīvoklis)" in bot.sent[0]
+    assert svc.card(lid)["segment"] == 5
+    from pacik_agent import sellers
+    sellers.set_manual(svc.store, "default", lid, "UNKNOWN", "tests")  # owners would still get AI
+    with svc.store.tx() as conn:  # an hour later: no AI for tier 5, so no second message
+        conn.execute("UPDATE listing_pages SET fetched_at=? WHERE listing_id=?",
+                     ((datetime.now(timezone.utc) - __import__("datetime").timedelta(hours=1)).isoformat(timespec="seconds"), lid))
+    assert alerts.notify(svc, bot, 1, now=now)["sent"] == 0
 
 
 def test_announced_then_agency_gets_correction(svc):

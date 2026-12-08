@@ -121,7 +121,7 @@ async function render(){
       m.querySelectorAll("[data-rj]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/crm/actions/${b.dataset.rj}/reject`,{method:"POST"});render()});
     }else if(tab==="monitor"){
       const [st,rv]=await Promise.all([api("/api/v1/monitor/status"),api("/api/v1/sellers/review?seller_class=AGENT_LIKELY&limit=50")]);
-      const SEG={1:"Centra dzīvokļi",2:"Mājas Rīgā",3:"Mājas Pierīgā",4:"Jūrmala, rindu mājas, jaunie projekti",5:"Citi"};
+      const SEG={1:"Centra dzīvokļi",2:"Mājas Rīgā",3:"Mājas Pierīgā",4:"Jūrmala, rindu mājas, jaunie projekti",5:"Pārējā Rīga",6:"Citi"};
       const loc=t=>t?new Date(t).toLocaleString("lv-LV",{timeZone:"Europe/Riga"}):"—";
       const down=st.minutes_since_read==null||st.minutes_since_read>15;
       m.innerHTML=`<div class="notice">${down?`<b>ss.com nav nolasīts ${st.minutes_since_read??"?"} min.</b> Monitorings strādā tikai, kad dators ir ieslēgts (ss.com bloķē Google mākoni).`:`<span class="pos">Monitorings strādā.</span> Pēdējā nolasīšana pirms ${st.minutes_since_read} min.`}${st.paused?" Paziņojumi apturēti (/resume Telegram).":""}</div>

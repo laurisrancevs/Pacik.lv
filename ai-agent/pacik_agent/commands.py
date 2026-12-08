@@ -72,7 +72,7 @@ def stats_text(svc: AgentService) -> str:
         f"Jauni ss.com sludinājumi: <b>{s['new_total']}</b>\n"
         f"• Rīgas centrs (dzīvokļi): {seg.get(1, 0)}\n• Mājas Rīgā: {seg.get(2, 0)}\n"
         f"• Mājas Pierīgā: {seg.get(3, 0)}\n• Jūrmala / rindu mājas / jaunbūves: {seg.get(4, 0)}\n"
-        f"• Citi: {seg.get(5, 0)}\n"
+        f"• Pārējā Rīga: {seg.get(5, 0)}\n• Citi: {seg.get(6, 0)}\n"
         f"Pārdevēji: 👤 apstiprināti {k.get('OWNER_CONFIRMED', 0)}, iespējami {k.get('OWNER_LIKELY', 0)} · "
         f"🏢 izslēgti {k.get('AGENT_CONFIRMED', 0)}, pārbaudei {k.get('AGENT_LIKELY', 0)} · "
         f"❔ {k.get('UNKNOWN', 0)}\n"
