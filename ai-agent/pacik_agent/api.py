@@ -34,6 +34,26 @@ _state: dict = {}
 _init_lock = threading.Lock()
 
 
+def _relevel(store) -> int:
+    """Recompute value levels from stored deals when the rule changes (pure: no API calls)."""
+    import json as _json
+    from .valuation import value_levels
+    changed = []
+    for r in store.query("SELECT id, property_type, area, land_area, valuation_json FROM properties "
+                         "WHERE valuation_json LIKE '%\"levels\"%'"):
+        v = _json.loads(r["valuation_json"])
+        area = r["land_area"] if r["property_type"] == "land" else r["area"]
+        new = value_levels(v["estimated_value"], area, v.get("comparables") or [], v.get("estimated_min"),
+                           v.get("estimated_max"), r["property_type"])
+        if new != v.get("levels"):
+            v["levels"] = new
+            changed.append((_json.dumps(v, ensure_ascii=False), r["id"]))
+    if changed:
+        with store.tx() as conn:
+            conn.executemany("UPDATE properties SET valuation_json=? WHERE id=?", changed)
+    return len(changed)
+
+
 def service() -> AgentService:
     if "service" in _state:
         return _state["service"]
@@ -57,6 +77,12 @@ def service() -> AgentService:
         if rules_changed:
             telegram.set_setting(store, tenant, "seller_rules_version", sellers.RULES_VERSION)
             svc.rescore(None, value=False)
+        _relevel(store)
+        from . import cadastre
+        if telegram.get_setting(store, tenant, "cadastre_version") != cadastre.VERSION:
+            with store.tx() as conn:  # linking improved: try the unmatched properties once more
+                conn.execute("UPDATE properties SET cadastre_at=NULL WHERE cadastre_json LIKE '%no_match%'")
+            telegram.set_setting(store, tenant, "cadastre_version", cadastre.VERSION)
         _state["service"] = svc  # published only when fully ready
         return svc
 
@@ -600,8 +626,12 @@ def _poll_telegram() -> dict:
     if warning and chat_id is not None:
         bot.send(chat_id, warning)
     result["watchdog"] = bool(warning)
+    try:
+        result["profiles"] = enrich.refresh_profiles(svc)  # VZD cadastre profile before the stage-2 card
+    except Exception as err:  # never let the profile step stop alerts
+        logging.getLogger("pacik_agent").warning("profile refresh failed: %s", err)
     result["alerts"] = _alert()  # stage-2 follow-ups whose analysis will not come (timeouts)
-    if result["updates"] or warning or (result["alerts"] or {}).get("new"):
+    if result["updates"] or warning or (result["alerts"] or {}).get("new") or result.get("profiles"):
         persist(svc.store)
     return result
 

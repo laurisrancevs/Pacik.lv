@@ -167,11 +167,13 @@ DEFAULT_WEIGHTS = {
     "price_drops": 10,
     "long_on_market": 10,
     "motivation": 10,     # the seller's own words: "cena runājama", "steidzami", ...
+    "register": 5,        # advert differs from the VZD cadastre (area, land, year): a reason to talk
 }
 CRITERIA_LV = {
     "owner": "Īpašnieka sludinājums", "photos": "Vājas fotogrāfijas", "text": "Vājš apraksts",
     "freshness": "Jauns sludinājums", "price_vs_market": "Cena neatbilst tirgum", "price_drops": "Cenas samazinājumi",
     "long_on_market": "Ilgi tirgū", "motivation": "Pārdevēja norādīta motivācija",
+    "register": "Sludinājums atšķiras no kadastra",
 }
 BANDS_V2 = [(80, "ļoti augsta"), (65, "augsta"), (50, "vidēja"), (0, "zema")]
 # Call outcomes are applied after the table: they are facts about this lead, not advert traits.
@@ -192,7 +194,7 @@ def weights(store=None, tenant: str = "default") -> dict:
 
 
 def criteria_v2(listing: dict, metrics: dict, valuation: dict | None, page: dict | None,
-                analysis: dict | None) -> dict:
+                analysis: dict | None, prop: dict | None = None) -> dict:
     """criterion -> (fraction 0..1 or None, reason)."""
     out = {}
     seller, conf = listing.get("seller_type"), listing.get("seller_confidence") or 0
@@ -260,13 +262,19 @@ def criteria_v2(listing: dict, metrics: dict, valuation: dict | None, page: dict
     out["motivation"] = (1.0 if n >= 2 else 0.6 if n == 1 else 0.0,
                          ("Pārdevējs raksta: " + ", ".join(f"“{p}”" for p in sorted(phrases)[:3])) if n
                          else "Nav norādīta pārdošanas motivācija")
+    profile = json.loads(prop["cadastre_json"]) if prop and prop.get("cadastre_json") else None
+    if profile and profile.get("status") == "ok":
+        gaps = profile.get("mismatches") or []
+        out["register"] = (1.0, "; ".join(gaps)) if gaps else (0.0, "Sludinājums atbilst kadastra datiem")
+    else:
+        out["register"] = (None, "Kadastra dati nav piesaistīti")
     return out
 
 
 def score_listing_v2(listing: dict, prop: dict, metrics: dict, valuation: dict | None, page: dict | None,
                      analysis: dict | None, weight: dict | None = None) -> dict:
     weight = weight or DEFAULT_WEIGHTS
-    crit = criteria_v2(listing, metrics, valuation, page, analysis)
+    crit = criteria_v2(listing, metrics, valuation, page, analysis, prop)
     earned = available = 0.0
     reasons, missing = [], []
     for name, (frac, text) in crit.items():

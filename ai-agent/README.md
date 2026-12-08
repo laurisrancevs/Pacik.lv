@@ -389,6 +389,37 @@ Order of work for a new advert:
 
 If an advert announced as owner later turns out to be an agency's, a silent correction follows. The owner can override any class: `POST /api/v1/leads/{id}/seller`; a manual class always wins. Pages read before the filter existed are read once more (`seller_check` in the work queue).
 
+## Property profile and report (since 2026-12-08)
+
+Owner's spec "papildu nekustamo īpašumu datu avotu integrācija".
+
+**Sources.** tirgusdati.lv and kadastrakarte.lv (both SIA "Tirgus Dati") forbid automated collection without written permission, so the agent does not read them. It reads the same public registers at the source, and puts links to both sites in every report for a manual look.
+
+| Data | Source | How |
+|---|---|---|
+| Building (year, floors, area, walls, wear), parcel (area, land use), flat (area, floor, rooms), cadastral values, encumbrances | VZD cadastre open data (data.gov.lv, CC BY 4.0) | `tools/build_cadastre_db.py` → `gs://pacik-lv-address-data/cadastre/agent_cadastre.db`, mounted read-only at `/mnt/pacik-data` |
+| Deals, value, comparables | VZD deals via the PACIK valuation API | `valuation.py` |
+| Advert history (first seen, price changes, relisting, earlier agency advert, other portals) | the agent's own monitor since 2026-12-08 | `pipeline.listing_metrics` |
+
+**Linking** (`cadastre.py`). The chain is: advert address → VZD address code → building → parcel → values and encumbrances.
+- A flat gets its own cadastre data only when exactly one flat in the building has the advert's floor and area (±1.5 m²).
+- If no flat matches, only the building is shown. If the address is not in VZD, nothing is shown.
+- Data of another property is never attached.
+
+The profile is computed once per property (`properties.cadastre_json`). The 1-minute Telegram poll computes up to 5 profiles in ≤40 s, newest adverts of tiers 1–5 first.
+
+**Value** (`valuation.value_levels`).
+- *Most likely* is the PACIK estimate.
+- With at least 5 comparable deals: *conservative* and *optimistic* are the 25th and 75th percentiles of the deals' time-adjusted €/m², times the area.
+- With fewer deals: the model's own range, and the report says so.
+- Only deal prices are used. Asking prices and cadastral values are shown separately and never mixed in.
+
+**Lead Score.** New criterion "register" (max 5): the advert differs from the cadastre (house area ±15 %, land area ±10 %, year ±2).
+
+**Telegram stage-2 report**: value levels and gap, price path, relisting/earlier agency, 3 VZD deals (and same-building count), cadastre facts, risks (mismatches, encumbrances such as protection zones and servitudes, AI risks), advantages, 3 arguments, opening line, links (ss.com, tirgusdati.lv history, kadastrakarte.lv). The call plan (`STRATEGY_VERSION` 2026-12-08.3) gets the cadastre facts and returns `advantages`, `risks`, `arguments`.
+
+**Not yet**: energy class (BIS), zoning (TAPIS), flood/noise/pollution maps, schools and public transport, listing history before 2026-12-08, other portals (city24). These are public registers too; each needs its own legal check and loader.
+
 ## Next (phase 2)
 
 - Gemini (Vertex AI) for text classification next to the rules, call scripts and message drafts.

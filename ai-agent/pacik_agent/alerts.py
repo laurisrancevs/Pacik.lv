@@ -249,6 +249,8 @@ def card_text(c: dict) -> str:
         lines.append(seller_line(c))
     if c.get("do_not_contact"):
         lines.append("🚫 <b>Pārdevējs lūdz mākleriem nezvanīt</b> — piedāvājumus nesūtām.")
+    if c["source"] == "ss_com" and not c.get("do_not_contact"):
+        lines += report_lines(c)
     problems = (photo.get("issues") or [])[:2] + ((analysis.get("text_quality") or {}).get("issues") or [])[:1]
     if not problems and (c.get("page") or {}).get("text_rules"):
         problems = c["page"]["text_rules"].get("issues", [])[:2]
@@ -259,10 +261,93 @@ def card_text(c: dict) -> str:
         why = strategy.get("why_call") or "; ".join(r["reason"] for r in (c.get("score_reasons") or [])[:3])
         if why:
             lines.append(f"<b>Kāpēc zvanīt:</b> {_esc(why)}")
+        if strategy.get("arguments"):
+            lines.append("<b>3 argumenti sarunai:</b>\n" + "\n".join(
+                f"{i}. {_esc(a)}" for i, a in enumerate(strategy["arguments"][:3], 1)))
         if strategy.get("opening"):
             lines.append(f"<b>Sarunas ievads:</b> <i>{_esc(strategy['opening'])}</i>")
+    links = c.get("links") or {}
+    sources = [f'<a href="{_esc(c["url"])}">ss.com</a>'] if c.get("url") else []
+    if links.get("tirgusdati"):
+        sources.append(f'<a href="{_esc(links["tirgusdati"])}">sludinājuma vēsture</a>')
+    if links.get("kadastrakarte"):
+        sources.append(f'<a href="{_esc(links["kadastrakarte"])}">kadastra karte</a>')
+    if sources:
+        lines.append("🔗 " + " · ".join(sources))
     lines.append("<i>Automātisks aprēķins, nav sertificēts vērtējums. Pilns zvana plāns — panelī.</i>")
-    return "\n".join(line for line in lines if line)[:4000]
+    return _fit("\n".join(line for line in lines if line))
+
+
+def _fit(text: str, limit: int = 4000) -> str:
+    """Telegram stops at 4096; cut at a line break so no HTML tag is left open."""
+    if len(text) <= limit:
+        return text
+    return text[:text.rfind("\n", 0, limit)]
+
+
+def report_lines(c: dict) -> list[str]:
+    """Property report (owner's spec of 2026-12-08, point 6): value levels, history, deals, register, risks.
+
+    Deal prices (VZD), asking prices (ss.com) and cadastral values (VZD) are labelled separately.
+    """
+    out = []
+    v = c.get("valuation") or {}
+    levels = v.get("levels") or {}
+    if v.get("status") == "ok" and levels.get("likely"):
+        gap = f" · cena {c['price_vs_value']:+.0%} pret ticamāko" if c.get("price_vs_value") is not None else ""
+        out.append(f"💶 <b>Tirgus vērtība:</b> {_eur(levels.get('conservative'))} / <b>{_eur(levels['likely'])}</b> / "
+                   f"{_eur(levels.get('optimistic'))}{gap}\n<i>(konservatīvā / ticamākā / optimistiskā; "
+                   f"{_esc(levels.get('basis') or '')}, ticamība {_esc(v.get('confidence') or '—')})</i>")
+    hist = [p["price"] for p in c.get("price_history") or [] if p.get("price")]
+    steps = [hist[0]] + [b for a, b in zip(hist, hist[1:]) if b != a] if hist else []
+    story = [f"pirmoreiz redzēts {_esc(c['first_seen'])}"] if c.get("days_on_market") and c.get("first_seen") else []
+    if len(steps) > 1:
+        story.append("cena " + " → ".join(_eur(x) for x in steps[-4:]))
+    if c.get("times_relisted"):
+        story.append(f"♻️ atkārtoti publicēts {c['times_relisted']}x")
+    if c.get("earlier_agency"):
+        story.append("agrāk to reklamēja aģentūra")
+    if c.get("other_listings"):
+        story.append(f"arī citur: {len(c['other_listings'])}")
+    if story:
+        out.append("📈 " + " · ".join(story))
+    comps = (v.get("comparables") or [])[:3]
+    if comps:
+        out.append("<b>Darījumi (VZD):</b>\n" + "\n".join(
+            f"• {_esc((x.get('address') or 'tuvumā').split(',')[0])}, {_esc((x.get('date') or '')[:7])}: "
+            f"{_eur(x.get('price'))}" + (f" ({_eur(x['price_per_m2'])}/m²)" if x.get("price_per_m2") else "")
+            for x in comps) + (f"\n<i>tajā pašā ēkā: {v['same_building_deals']}</i>"
+                               if v.get("same_building_deals") else ""))
+    p = c.get("cadastre") or {}
+    if p.get("status") == "ok":
+        facts = []
+        b, parcel, flat = p.get("building") or {}, p.get("parcel") or {}, p.get("flat") or {}
+        if b.get("year"):
+            facts.append(f"ēka {b['year']}. g.")
+        if b.get("floors"):
+            facts.append(f"{b['floors']} stāvi")
+        if c["property_type"] == "house" and b.get("area"):
+            facts.append(f"{b['area']:g} m²")
+        if b.get("walls"):
+            facts.append(_esc(b["walls"].split(",")[0].lower()))
+        if flat:
+            facts.append(f"dzīvoklis {flat.get('area')} m², {flat.get('floor')}. st.")
+        if parcel.get("area") and c["property_type"] in ("house", "land"):
+            facts.append(f"zeme {parcel['area']:g} m²" + (
+                f" ({_esc(parcel['purpose'].split(' (')[0])})" if parcel.get("purpose") else ""))
+        cv = p.get("cadastral_value")
+        if cv:
+            facts.append(f"kadastrālā vērtība {_eur(cv['value'])}")
+        if facts:
+            out.append("🏛 <b>Kadastrs:</b> " + ", ".join(facts))
+    risks = list(p.get("mismatches") or []) + list(dict.fromkeys(p.get("risks") or []))[:3]
+    risks += [r for r in ((c.get("strategy") or {}).get("risks") or []) if r not in risks][:2]
+    if risks:
+        out.append("⚠️ <b>Riski:</b>\n" + "\n".join(f"• {_esc(r)}" for r in risks[:5]))
+    adv = (c.get("strategy") or {}).get("advantages") or ((c.get("analysis") or {}).get("highlights") or [])
+    if adv:
+        out.append("✅ <b>Priekšrocības:</b> " + "; ".join(_esc(a) for a in adv[:4]))
+    return out
 
 
 def callable_card(c: dict) -> bool:

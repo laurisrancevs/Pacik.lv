@@ -1,6 +1,6 @@
 # PACIK.LV — Data sources
 
-Last checked: 2026-12-06.
+Last checked: 2026-12-08.
 
 ## In use (VZD open data, CC BY 4.0, attribution "Valsts zemes dienests")
 
@@ -13,6 +13,7 @@ Last checked: 2026-12-06.
 | `transactions/zvb_darijumi_01012016-31102026.csv` + `zvb_koordinatas_…` | Deals of land with buildings (one row per building) | houses |
 | `transactions/zv_darijumi_01012016-31102016 (1).csv` + `zv_vertibu_zonas_un_koordinatas_…` | Land-only deals | land |
 | `building.zip`, `cadastre/*.zip` | NĪVKIS XML; streamed by `cadastre_indexer.py` into `cadastre/cadastre.db` | building/cadastre lookups |
+| `cadastre/agent_cadastre.db` | Compact extract of the same XML (buildings, parcels, premise groups, cadastral values, encumbrances) built by `ai-agent/tools/build_cadastre_db.py`; mounted read-only into `pacik-ai-agent` | PACIK AI Agent property profile |
 
 Coordinates: in `aw_eka`, `KOORD_X` is the northing; in the tg/zvb files `KoordX` is the easting.
 The house and land models use WGS84 (`DdN/DdE`, `DD_N/DD_E`). VZD publishes no coordinates for Rīga
@@ -53,6 +54,8 @@ a fallback if the manifest's apartment file cannot be read; VZD stops it at the 
 | cenubanka.lv (SIA City24) | No | The terms forbid scraping, commercial use needs a written agreement, and robots.txt disallows everything |
 | kadastrs.lv portal | No scraping | The same VZD data is open on data.gov.lv (used); robots.txt blocks AI crawlers |
 | ss.com | No | No API, and the terms restrict automated use. The owner decided (2026-12-06) not to request permission |
+| tirgusdati.lv (SIA "Tirgus Dati") | No automated use; links only | Terms (13.08.2026) §5: no automated or mass collection without written permission. Its data are ss.com/city24 adverts plus VZD deals. The agent links each advert to `tirgusdati.lv/vesture?q=<ss.com URL>` for a manual look. Written permission or an API would need the owner to ask (2026-12-08) |
+| kadastrakarte.lv (same company) | No automated use; links only | Terms (02.11.2026) §7: no scraping without written permission, no systematic copying of the advert archive. Its registers (VZD, BIS, TAPIS, DAP, VVD, …) are public; the agent reads VZD at the source and links to `kadastrakarte.lv/ipasumu-karte.html?q=<cadastre nr>` |
 
 Listing prices are not transaction prices, and a vanished listing does not mean a sale. If a listings
 source is approved, store it as a separate data category (`market/…`). Never mix it into the

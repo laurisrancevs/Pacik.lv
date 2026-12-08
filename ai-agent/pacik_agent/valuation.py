@@ -22,6 +22,10 @@ VALUATION_MAX_AGE_DAYS = 30
 API_TYPE = {"apartment": "Dzīvoklis", "house": "Privātmāja", "land": "Zeme"}
 
 
+ABBREVIATIONS = {"pr.": "prospekts", "prosp.": "prospekts", "gt.": "gatve", "bulv.": "bulvāris", "š.": "šoseja",
+                 "šos.": "šoseja", "al.": "aleja", "lauk.": "laukums", "nab.": "krastmala"}
+
+
 class PacikValuationClient:
     # The public API allows /valuation 30/min and /search 120/min per IP; stay below.
     MIN_INTERVAL = {"/valuation": 2.5, "/search": 0.6}
@@ -31,6 +35,7 @@ class PacikValuationClient:
         self.timeout = timeout
         self._last: dict[str, float] = {}
         self._cache: dict[tuple, str | None] = {}
+        self._codes: dict[str, str] = {}  # VZD address -> address code (VARIS), for the cadastre profile
 
     def _throttle(self, path: str):
         wait = self.MIN_INTERVAL.get(path, 0) - (time.monotonic() - self._last.get(path, 0))
@@ -54,7 +59,8 @@ class PacikValuationClient:
 
     def street_variants(self, street: str) -> list[str]:
         """Portals drop the street type ('Valdemāra 39'); VZD has 'Krišjāņa Valdemāra iela 39'."""
-        tokens = street.split()
+        tokens = [ABBREVIATIONS.get(t.casefold(), t) for t in street.split()]  # 'pr.' -> 'prospekts'
+        street = " ".join(tokens)
         if len(tokens) < 2 or any(t.casefold() in self.STREET_TYPES for t in tokens[:-1]):
             return [street]
         name, number = " ".join(tokens[:-1]), tokens[-1]
@@ -75,6 +81,14 @@ class PacikValuationClient:
         self._cache[key] = result
         return result
 
+    def address_code(self, address: str, city: str) -> str | None:
+        """VZD address code (VARIS) of a portal address, for the cadastre profile."""
+        resolved = address if "LV-" in (address or "") else self.resolve_address(address or "", city)
+        if resolved and resolved not in self._codes:
+            street, town = split_address(resolved)
+            self._search(street, town, town.casefold())
+        return self._codes.get(resolved) if resolved else None
+
     def _search(self, street: str, city: str, city_cf: str) -> str | None:
         # /search is a substring match capped at 10 results, so put the town in the query.
         queries = [f"{street}, {city}".strip(", "), street] if city_cf else [street]
@@ -85,12 +99,15 @@ class PacikValuationClient:
                 continue
             exact = []
             for r in body.get("results", []):
+                if r.get("object_code"):
+                    self._codes[r["address"]] = str(r["object_code"])
                 first = r["address"].split(",")[0].strip().casefold()
                 if first == want or first.endswith(" " + want):
                     exact.append(r["address"])
             for candidate in exact:
                 parts = [p.strip().casefold() for p in candidate.split(",")]
-                if city_cf and city_cf in parts[1:]:
+                # "Mārupe" in the advert, "Tīraine, Mārupes pag., Mārupes nov." in VZD
+                if city_cf and any(p == city_cf or p.startswith(city_cf) for p in parts[1:]):
                     return candidate
             if len(exact) == 1 and not city_cf:
                 return exact[0]
@@ -113,6 +130,15 @@ class PacikValuationClient:
             params["land_type"] = prop["land_type"]
         status, body = self._get("/valuation", params)
         if status == 200 and body.get("estimated_value"):
+            comps = [{k: c.get(k) for k in ("address", "date", "price", "area", "price_per_m2", "selection_tier",
+                                             "rooms", "floor", "building_year") if c.get(k) is not None}
+                     for c in (body.get("comparables") or [])[:12]]
+            for c, raw in zip(comps, body.get("comparables") or []):
+                if "price_per_m2" not in c and raw.get("unit_price"):  # houses/land: unit price x time factor
+                    c["price_per_m2"] = round(float(raw["unit_price"]) * float(raw.get("time_factor") or 1), 2)
+                if raw.get("distance_m") is not None:
+                    c["distance_m"] = raw["distance_m"]
+            target = body.get("target_building") or {}
             return {
                 "status": "ok",
                 "estimated_value": body["estimated_value"],
@@ -123,10 +149,13 @@ class PacikValuationClient:
                 "confidence": body.get("confidence_label") or body.get("confidence"),
                 "model": body.get("selection_method") or body.get("model"),
                 "resolved_address": address,
-                "comparables": [
-                    {k: c.get(k) for k in ("address", "date", "price", "area", "price_per_m2") if k in c}
-                    for c in (body.get("comparables") or [])[:5]
-                ],
+                "comparables": comps,
+                "levels": value_levels(body["estimated_value"], area, comps, body.get("estimated_min"),
+                                       body.get("estimated_max"), kind),
+                "same_building_deals": body.get("building_comparable_count"),
+                "address_code": str(body.get("target_varis_code") or self._codes.get(address) or "") or None,
+                "building": {k: target.get(k) for k in ("cadastre_nr", "exploit_year", "floors", "area", "use_kind")
+                             if target.get(k)} or None,
             }
         detail = body.get("detail") if isinstance(body, dict) else None
         code = detail.get("code") if isinstance(detail, dict) else None
@@ -139,6 +168,35 @@ class PacikValuationClient:
             # The model declined (e.g. the building is not residential): final, not retried.
             return {"status": "not_valued", "message": str(message)[:300]}
         return {"status": "error", "message": f"HTTP {status}: {message}"[:300]}
+
+
+def value_levels(estimate: float, area, comps: list[dict], model_min=None, model_max=None,
+                 kind: str = "apartment") -> dict:
+    """Conservative / most likely / optimistic value (owner's spec of 2026-12-08, point 4).
+
+    Most likely = the PACIK model's estimate. With >= 5 comparable deals the other two are
+    the 25th and 75th percentile of their (time-adjusted) EUR/m² times the area, kept on the
+    right side of the estimate; with fewer deals the model's own min/max are used and the
+    basis says so. Deal prices only: listing prices and cadastral values never enter here.
+    """
+    ppm = sorted(float(c["price_per_m2"]) for c in comps if c.get("price_per_m2"))
+    if kind != "apartment":  # house/land €/m² mixes land and building: quartiles would mislead
+        return {"conservative": model_min, "likely": estimate, "optimistic": model_max,
+                "basis": f"modeļa diapazons, {len(ppm)} darījumi tuvumā"}
+    if area and len(ppm) >= 5:
+        def q(f):
+            i = (len(ppm) - 1) * f
+            lo, hi = int(i), min(int(i) + 1, len(ppm) - 1)
+            return ppm[lo] + (ppm[hi] - ppm[lo]) * (i - lo)
+        low, high = round(q(0.25) * float(area), -2), round(q(0.75) * float(area), -2)
+        if model_min:
+            low = max(low, model_min)   # never wider than the model's own range
+        if model_max:
+            high = min(high, model_max)
+        return {"conservative": min(low, estimate), "likely": estimate, "optimistic": max(high, estimate),
+                "basis": f"{len(ppm)} darījumu €/m² 25.–75. procentile"}
+    return {"conservative": model_min, "likely": estimate, "optimistic": model_max,
+            "basis": f"modeļa diapazons ({len(ppm)} darījumi — mazāk par 5)"}
 
 
 def split_address(address: str) -> tuple[str, str]:

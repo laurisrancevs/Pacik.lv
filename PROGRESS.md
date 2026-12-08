@@ -259,6 +259,38 @@ Revision `pacik-ai-agent-00021-dcd`. Tests: 92 passed. Checked live: /health, /a
 - New tier 5 "Rīga — <district> (dzīvoklis/zeme)"; "other" moved to tier 6. Tier 5 is announced instantly; AI (and the stage-2 reply) only for owner-looking sellers, so the AI cap is unchanged. Expected ~50 more alerts a day (51 such adverts on 2026-12-08).
 - Tests: 93 passed.
 
+## 2026-12-08 — Phase 4: property profile and report (owner's spec "papildu datu avotu integrācija")
+
+**Legal check first.**
+- tirgusdati.lv (terms of 13.08.2026, §5) and kadastrakarte.lv (terms of 02.11.2026, §7) belong to the same company, SIA "Tirgus Dati".
+- Both forbid automated or mass collection without written permission. kadastrakarte.lv also forbids systematic copying of its advert archive.
+- So: no automated use. The agent links to both sites for a manual look. A written-permission request is drafted for the owner to send; the agent does not send it.
+
+**Built instead, from the primary sources** (both sites themselves aggregate VZD, BIS, TAPIS and similar registers):
+- **`tools/build_cadastre_db.py`** turns VZD cadastre open data into `gs://pacik-lv-address-data/cadastre/agent_cadastre.db`, 2.3 GB, built in ~7 min with streaming XML parsing:
+  - 1,611,084 buildings;
+  - 1,055,357 parcels;
+  - 2,114,324 premise groups;
+  - 12.3 M cadastral values (universal and fiscal);
+  - 4,793,884 encumbrances.
+
+  The file is mounted read-only in Cloud Run, and lookups are indexed (< 10 ms locally).
+- **`cadastre.py`** builds the profile: building, parcel, flat (only on a unique floor and area match), cadastral value (never the building's value for an unidentified flat), risks (cultural monument/UNESCO and flood for all; servitudes, waterside, high voltage, railway and nature protection for houses and land), and advert-vs-register mismatches.
+- **Real-data check.** Rīga Brīvības 64 → building 1903, 6 floors, UNESCO zone. Mārupe Sauliešu 27 → two-family house 245.6 m² on 1,387 m², while the advert says 122 m² on 600 m²; flagged with a "part of a duplex?" note.
+- **Address fix.** Advert town "Mārupe" now matches VZD "Mārupes nov." (it did not resolve before).
+- **Valuation.** Conservative, likely and optimistic values: deal €/m² quartiles when there are ≥5 deals, otherwise the model's range and the report says so. Up to 12 comparables kept, plus the same-building count.
+- **Lead Score.** New criterion "register" (max 5).
+- **Call plan.** Strategy v2026-12-08.3 adds advantages, risks and 3 arguments, using the cadastre facts.
+- **Telegram stage 2 and dashboard card** show the report and the links.
+
+Tests: 97 passed. Revision `pacik-ai-agent-00025-gwv` (1 GiB, gen2, bucket mounted read-only at /mnt/pacik-data). Live check: profiles are filled at ~3 a minute; Jūrmala Ķemeru 16 → house 1886, 69.4 m² in the cadastre vs 223 m² in the advert (flagged), value 336k/426k/515k.
+
+Not done:
+- energy class (BIS), zoning and flood/noise maps (TAPIS, LVĢMC), schools and transport;
+- listing history before 2026-12-08, and city24.
+
+These are public sources too and need their own legal check and loaders.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

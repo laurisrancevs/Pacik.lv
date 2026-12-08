@@ -184,6 +184,9 @@ function aiPanel(c){
   if(s){h+=`<div class="panel"><h2>Zvana plāns</h2><p><b>Kāpēc zvanīt:</b> ${esc(s.why_call)}</p><b class="small">Problēmas</b>${list(s.problems)}<p><b>Ko piedāvāt:</b> ${esc(s.value_offer)}</p>
     <p><b>Sarunas ievads:</b><br><i>${esc(s.opening)}</i></p><b class="small">Jautājumi</b>${list(s.questions)}
     <b class="small">Iebildumi</b>${(s.objections||[]).map(o=>`<p class="small"><b>“${esc(o.objection)}”</b><br>${esc(o.answer)}</p>`).join("")}
+    ${(s.arguments||[]).length?`<h3>3 argumenti sarunai</h3><ol>${s.arguments.map(x=>"<li>"+esc(x)+"</li>").join("")}</ol>`:""}
+    ${(s.advantages||[]).length?`<h3>Priekšrocības</h3>${list(s.advantages)}`:""}
+    ${(s.risks||[]).length?`<h3>Riski</h3>${list(s.risks)}`:""}
     <p><b>Nākamais solis:</b> ${esc(s.next_step)}</p><p class="small muted">AI ieteikums (${esc(s._meta.model)}). Pārbaudi faktus pirms zvana; nekādu izdomātu pircēju vai solījumu.</p>
     ${c.do_not_contact?"":'<button class="btn" id="stratbtn">Sagatavot no jauna</button>'}</div>`}
   else if(c.page&&!c.do_not_contact){h+=`<div class="panel"><h2>Zvana plāns</h2><p class="small muted">Plāns tiek gatavots automātiski augstas prioritātes sludinājumiem. Vari to sagatavot arī tagad (~0,01–0,02 USD).</p><button class="btn primary" id="stratbtn">Sagatavot zvana plānu</button></div>`}
@@ -211,7 +214,10 @@ async function openCard(id){
   ${(c.events||[]).length?`<p class="small"><b>Izmaiņas avotā:</b> ${c.events.map(e=>esc((EVENTS[e.kind]||e.kind)+" "+e.at.slice(0,10))).join("; ")}</p>`:""}</div>
   <div class="panel"><h2>PACIK tirgus vērtējums</h2>${v&&v.status==="ok"?`<dl><dt>Vērtība</dt><dd><b>${eur(v.estimated_value)}</b> (${eur(v.estimated_min)} – ${eur(v.estimated_max)})</dd><dt>€/m²</dt><dd>${eur(v.price_per_m2)}</dd><dt>Sludinājums pret vērtējumu</dt><dd>${pct(c.price_vs_value)}</dd><dt>Ticamība</dt><dd>${esc(v.confidence)} · ${v.comparable_count} darījumi</dd></dl>
   ${v.comparables&&v.comparables.length?`<table><tr><th>Darījums</th><th>Datums</th><th>Cena</th><th>m²</th></tr>${v.comparables.map(x=>`<tr><td>${esc(x.address)}</td><td>${esc(x.date)}</td><td>${eur(x.price)}</td><td>${esc(x.area)}</td></tr>`).join("")}</table>`:""}
-  <p class="small muted">Automātisks informatīvs aprēķins, nav sertificēts vērtējums.</p>`:`<p class="muted">${esc(v?v.message||v.status:"Vērtējums vēl nav aprēķināts.")}</p>`}</div>
+  ${v.levels?`<p><b>Konservatīvā / ticamākā / optimistiskā:</b> ${eur(v.levels.conservative)} / <b>${eur(v.levels.likely)}</b> / ${eur(v.levels.optimistic)} <span class="small muted">(${esc(v.levels.basis)})</span></p>`:""}
+  ${v.same_building_deals?`<p class="small">Darījumi tajā pašā ēkā: ${v.same_building_deals}</p>`:""}
+  <p class="small muted">Automātisks informatīvs aprēķins, nav sertificēts vērtējums. Darījumu cenas (VZD), sludinājumu cenas un kadastrālā vērtība ir dažādi rādītāji.</p>`:`<p class="muted">${esc(v?v.message||v.status:"Vērtējums vēl nav aprēķināts.")}</p>`}</div>
+  ${cadPanel(c)}
   <div class="panel"><h2>Cenu vēsture</h2><table>${c.price_history.map(h=>`<tr><td>${esc(h.observed_at)}</td><td>${eur(h.price)}</td></tr>`).join("")}</table>
   ${c.other_listings.length?`<p class="small"><b>Dublikāti citos avotos:</b> ${c.other_listings.map(o=>esc(o.source+" "+o.source_id+" "+eur(o.price))).join("; ")}</p>`:""}</div>
   <div class="panel"><h2>Kontakts</h2>${c.contact?`<dl><dt>Vārds</dt><dd>${esc(c.contact.name||"—")}</dd><dt>Tālrunis</dt><dd>${c.contact.phone?`<a href="tel:${esc(c.contact.phone)}">${esc(c.contact.phone)}</a>`:"—"}</dd><dt>E-pasts</dt><dd>${esc(c.contact.email||"—")}</dd></dl>`:'<p class="muted small">Kontaktinformācijas apstrāde šim avotam nav atļauta.</p>'}
@@ -223,6 +229,20 @@ async function openCard(id){
   const sb=document.getElementById("stratbtn");if(sb)sb.onclick=async()=>{sb.disabled=true;sb.textContent="Gatavo… (līdz 1 min)";try{await api(`/api/v1/leads/${id}/strategy`,{method:"POST"});openCard(id)}catch(e){alert(e.message);sb.disabled=false}};
   d.querySelectorAll("[data-sc]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api(`/api/v1/leads/${id}/seller`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seller_class:b.dataset.sc})});openCard(id);render()}catch(e){alert(e.message);b.disabled=false}});
   d.querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{await api(`/api/v1/leads/${id}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcome:b.dataset.o,notes:document.getElementById("notes").value||null})});openCard(id);render()});
+}
+function cadPanel(c){
+  const p=c.cadastre,L=c.links||{};
+  const links=[L.tirgusdati?`<a href="${esc(L.tirgusdati)}" target="_blank" rel="noopener noreferrer">sludinājuma vēsture (tirgusdati.lv)</a>`:"",L.kadastrakarte?`<a href="${esc(L.kadastrakarte)}" target="_blank" rel="noopener noreferrer">kadastra karte (kadastrakarte.lv)</a>`:""].filter(Boolean).join(" · ");
+  if(!p||p.status!=="ok")return `<div class="panel"><h2>Kadastrs (VZD)</h2><p class="muted small">${esc(p?p.message||p.status:"Vēl nav piesaistīts.")}</p>${links?`<p class="small">${links}</p>`:""}</div>`;
+  const b=p.building||{},pa=p.parcel||{},f=p.flat,cv=p.cadastral_value;
+  return `<div class="panel"><h2>Kadastrs (VZD)</h2><dl>
+  ${b.nr?`<dt>Ēka</dt><dd>${esc(b.name||"")} · ${b.year||"—"}. g. · ${b.floors||"—"} st. · ${b.area??"—"} m²${b.walls?" · "+esc(b.walls):""}<div class="small muted">${esc(b.nr)} · nolietojums ${esc(b.deprecation||"—")}</div></dd>`:""}
+  ${f?`<dt>Dzīvoklis</dt><dd>${f.area} m² · ${f.floor}. stāvs · ${f.rooms??"—"} telpas <div class="small muted">${esc(f.nr)}</div></dd>`:(p.flat_candidates>1?`<dt>Dzīvoklis</dt><dd class="small muted">Ēkā ${p.flat_candidates} dzīvokļi ar šādu platību — konkrēto nevar noteikt.</dd>`:"")}
+  ${pa.nr?`<dt>Zeme</dt><dd>${pa.area??"—"} m² · ${esc(pa.purpose||"")}<div class="small muted">${esc(pa.nr)}</div></dd>`:""}
+  ${cv?`<dt>Kadastrālā vērtība</dt><dd>${eur(cv.value)} <span class="small muted">(${esc(cv.of)}, ${esc(cv.date)}; nav tirgus vērtība)</span></dd>`:""}
+  ${(p.encumbrances||[]).length?`<dt>Apgrūtinājumi</dt><dd class="small">${p.encumbrances.map(e=>esc(e.name)).join("; ")}</dd>`:""}
+  ${(p.mismatches||[]).length?`<dt>Neatbilstības</dt><dd class="neg">${p.mismatches.map(esc).join("; ")}</dd>`:""}
+  </dl><p class="small muted">Avots: ${esc(p.source)} (dati sagatavoti ${esc((p.data_built||"").slice(0,10))}).</p>${links?`<p class="small">${links}</p>`:""}</div>`;
 }
 async function crmPanel(c){
   const box=document.getElementById("crmbox");

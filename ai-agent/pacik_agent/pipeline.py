@@ -267,5 +267,6 @@ def listing_metrics(store: Store, listing_id: int, today: date | None = None) ->
         "peak_price": peak,
         "price_drop_pct": round(drop_pct, 4),
         "times_relisted": len(chain) - 1,
+        "earlier_agency": any(row["seller_type"] == "agent" for row in chain[:-1]),
         "other_listings": others,
     }

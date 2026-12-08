@@ -22,7 +22,8 @@ import logging
 import os
 from datetime import date, datetime, timedelta, timezone
 
-from . import classify, gemini, pipeline, sscom_page
+from . import cadastre, classify, gemini, pipeline, sscom_page
+from .valuation import ensure_valuation
 from .models import ListingRecord
 from .service import AgentService
 
@@ -273,7 +274,94 @@ def facts_for(svc: AgentService, listing_id: int, today: date | None = None) -> 
             "note": "automātisks informatīvs aprēķins, nav sertificēts vērtējums"}
         if card["price_vs_value"] is not None:
             facts["asking_vs_estimate"] = f"{card['price_vs_value']:+.0%}"
+        if valuation.get("levels"):
+            facts["value_levels_eur"] = valuation["levels"]
+        facts["comparable_deals"] = [
+            {k: c.get(k) for k in ("address", "date", "price", "area", "price_per_m2")}
+            for c in (valuation.get("comparables") or [])[:5]]
+        facts["deals_same_building"] = valuation.get("same_building_deals")
+    if card.get("earlier_agency"):
+        facts["earlier_advert_by_agency"] = True
+    profile = card.get("cadastre") or {}
+    if profile.get("status") == "ok":
+        facts["cadastre"] = profile_facts(profile)
     return facts
+
+
+def profile_facts(p: dict) -> dict:
+    """The cadastre profile as short facts for the call plan (source: VZD open data)."""
+    out = {"source": cadastre.SOURCE, "matched": p.get("match")}
+    b, parcel, flat = p.get("building"), p.get("parcel"), p.get("flat")
+    if b:
+        out["building"] = {k: b.get(k) for k in ("name", "year", "floors", "area", "walls", "flats") if b.get(k)}
+    if flat:
+        out["flat"] = {k: flat.get(k) for k in ("floor", "rooms", "area") if flat.get(k)}
+    if parcel:
+        out["land"] = {"area_m2": parcel.get("area"), "use": parcel.get("purpose")}
+    if p.get("cadastral_value"):
+        out["cadastral_value_eur"] = p["cadastral_value"]["value"]
+        out["cadastral_value_note"] = "kadastrālā vērtība, nav tirgus vērtība"
+    if p.get("encumbrances"):
+        out["encumbrances"] = [e["name"] for e in p["encumbrances"]][:8]
+    if p.get("mismatches"):
+        out["advert_vs_register"] = p["mismatches"]
+    return out
+
+
+PROFILE_MAX_SEGMENT = 5
+PROFILE_TIME_S = 40  # per Telegram poll: valuations are rate-limited, the poll must stay short
+
+
+def _int(value):
+    try:
+        return int(str(value).split("/")[0])
+    except (TypeError, ValueError):
+        return None
+
+
+def build_profile(svc: AgentService, listing_id: int) -> dict:
+    """VZD cadastre profile for the listing's property, stored once per property."""
+    store = svc.store
+    listing = store.one("SELECT * FROM listings WHERE id=?", (listing_id,))
+    prop = store.one("SELECT * FROM properties WHERE id=?", (listing["property_id"],))
+    val = json.loads(prop["valuation_json"]) if prop["valuation_json"] else None
+    if svc.valuer is not None and (val is None or "levels" not in val):  # old result, or address not resolved
+        val = ensure_valuation(store, prop["id"], svc.valuer, force=True)  # older result: no levels/code
+    code = (val or {}).get("address_code")
+    if not code and svc.valuer is not None and hasattr(svc.valuer, "address_code"):
+        code = svc.valuer.address_code(prop["address"], prop["city"])
+    profile = cadastre.profile(code, prop["property_type"], prop["area"], prop["land_area"], _int(prop["floor"]),
+                               prop["rooms"])
+    if profile["status"] == "unavailable":
+        return profile
+    with store.tx() as conn:
+        conn.execute("UPDATE properties SET cadastre_json=?, cadastre_at=? WHERE id=?",
+                     (json.dumps(profile, ensure_ascii=False),
+                      datetime.now(timezone.utc).isoformat(timespec="seconds"), prop["id"]))
+    svc.rescore([listing_id], value=False)
+    return profile
+
+
+def refresh_profiles(svc: AgentService, limit: int = 5) -> int:
+    """Newest ss.com adverts of the announced segments first; agencies skipped."""
+    if not cadastre.available():
+        return 0
+    import time
+    started, done = time.monotonic(), 0
+    rows = svc.store.query(
+        "SELECT l.id FROM listings l JOIN properties p ON p.id=l.property_id WHERE l.tenant_id=? "
+        "AND l.source='ss_com' AND l.status='active' AND COALESCE(l.segment,6)<=? "
+        "AND COALESCE(l.seller_type,'unknown')!='agent' AND p.cadastre_at IS NULL "
+        "ORDER BY l.detected_at DESC LIMIT ?", (svc.tenant, PROFILE_MAX_SEGMENT, limit))
+    for row in rows:
+        if time.monotonic() - started > PROFILE_TIME_S:
+            break
+        try:
+            build_profile(svc, row["id"])
+            done += 1
+        except Exception as err:  # one bad property must not stop the poll
+            logger.warning("cadastre profile failed for listing %s: %s", row["id"], err)
+    return done
 
 
 def _store_ai(svc, listing_id, kind, key, model, status, result, tokens_in=0, tokens_out=0, today=None):
@@ -362,7 +450,7 @@ def strategy(svc: AgentService, listing_id: int, client, today: date | None = No
         return {"status": "skipped", "reason": "Pārdevējs lūdz aģentiem nezvanīt"}
     analysis = latest(store, listing_id, "listing")
     facts = facts_for(svc, listing_id, today)
-    key = _sha(gemini.MODEL_STRATEGY, gemini.PROMPT_VERSION, (analysis or {}).get("_meta", {}).get("input_hash"),
+    key = _sha(gemini.MODEL_STRATEGY, gemini.STRATEGY_VERSION, (analysis or {}).get("_meta", {}).get("input_hash"),
                facts.get("asking_price_eur"), (facts.get("pacik_estimate") or {}).get("value_eur"))
     if not force and store.one("SELECT 1 FROM ai_analyses WHERE listing_id=? AND kind='strategy' AND input_hash=? "
                                "AND status='ok'", (listing_id, key)):

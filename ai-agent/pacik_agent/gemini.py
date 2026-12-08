@@ -22,6 +22,7 @@ LOCATION = os.environ.get("AGENT_AI_LOCATION", "eu")
 MODEL_ANALYSIS = os.environ.get("AGENT_AI_MODEL_ANALYSIS", "gemini-3.5-flash-lite")
 MODEL_STRATEGY = os.environ.get("AGENT_AI_MODEL_STRATEGY", "gemini-3.8-flash")
 PROMPT_VERSION = "2026-12-08.2"
+STRATEGY_VERSION = "2026-12-08.3"  # strategy prompt only: advantages, risks, three arguments, cadastre facts
 
 # USD per 1M tokens (input, output incl. reasoning), non-global endpoint.
 PRICES = {
@@ -126,8 +127,12 @@ STRATEGY_SCHEMA = {
             "objection": {"type": "STRING"}, "answer": {"type": "STRING"}},
             "required": ["objection", "answer"]}},
         "next_step": {"type": "STRING"},
+        "advantages": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "risks": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "arguments": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
-    "required": ["why_call", "problems", "value_offer", "opening", "questions", "objections", "next_step"],
+    "required": ["why_call", "problems", "value_offer", "opening", "questions", "objections", "next_step",
+                 "advantages", "risks", "arguments"],
 }
 
 STRATEGY_SYSTEM = """Tu palīdzi Latvijas nekustamo īpašumu aģentam sagatavot pirmo (auksto) zvanu īpašniekam,
@@ -148,7 +153,14 @@ Stingri noteikumi:
   ar īsām, godīgām atbildēm.
 - value_offer: ko konkrēti aģents var piedāvāt (prezentācijas uzlabošana, cenas analīze ar darījumu datiem,
   pircēju atlase, dokumenti), saistīts ar atrastajām problēmām.
-- next_step: viena konkrēta nākamā darbība (piem. tikšanās īpašumā, cenas analīzes nosūtīšana)."""
+- next_step: viena konkrēta nākamā darbība (piem. tikšanās īpašumā, cenas analīzes nosūtīšana).
+- advantages: 2–4 īpašuma priekšrocības no faktiem (kadastrs, platība, zeme, gads, atrašanās vieta, sludinājums);
+  pirmās — tās, ko sludinājums neizceļ.
+- risks: 0–4 iespējamie riski tikai no dotajiem faktiem (apgrūtinājumi, aizsargjoslas, sludinājuma un kadastra
+  datu nesakritība, cena tālu no darījumu cenām). Ja faktu nav — tukšs saraksts.
+- arguments: tieši 3 spēcīgākie argumenti sarunai ar īpašnieku, katrs balstīts konkrētā faktā
+  (darījumu cenas, laiks tirgū, cenu vēsture, prezentācijas problēmas, kadastra dati).
+- Kadastrālā vērtība nav tirgus vērtība; sludinājuma cena nav darījuma cena. Nejauc tās."""
 
 
 class Gemini:

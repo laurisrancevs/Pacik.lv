@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import date
 
-from . import pipeline, scoring
+from . import cadastre, pipeline, scoring
 from .models import CONTACT_OUTCOMES
 from .sources import Source
 from .store import Store
@@ -154,6 +154,8 @@ class AgentService:
             "contact_outcome": listing["contact_outcome"],
             "notes": listing["notes"],
             "valuation": valuation,
+            "cadastre": json.loads(prop["cadastre_json"]) if prop["cadastre_json"] else None,
+            "links": cadastre.links(listing["url"], _cadastre_nr(prop), prop["address"]),
             "price_vs_value": gap,
             "commission_eur": commission(base_for_commission, COMMISSION_RATE, COMMISSION_MIN),
             "commission_rate": COMMISSION_RATE,
@@ -310,3 +312,14 @@ class AgentService:
             raise KeyError(listing_id)
         self.store.audit(self.tenant, actor, "contact_entered", listing_id, {})
         return self.card(listing_id)
+
+
+def _cadastre_nr(prop) -> str | None:
+    """Most specific cadastre number known for the property (flat, else building, else parcel)."""
+    if not prop["cadastre_json"]:
+        return None
+    p = json.loads(prop["cadastre_json"])
+    for key in ("flat", "building", "parcel"):
+        if (p.get(key) or {}).get("nr"):
+            return p[key]["nr"]
+    return None

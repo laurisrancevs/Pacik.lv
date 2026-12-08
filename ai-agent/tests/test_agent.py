@@ -1323,3 +1323,108 @@ def test_seller_text_rules_checked_on_real_false_alarms():
     assert d("Labā māja. Pārdošanā 8. kārta, bezprocentu nomaksa") == "AGENT_LIKELY"
     assert d("Piedāvājam dzīvokli. Komisija 3 %") == "AGENT_LIKELY"
     assert d("Piedāvājam iegādāties dzīvokli") == "OWNER_LIKELY"  # one weak word alone is not enough
+
+
+# ------------------------------------------------------------ VZD cadastre profile (spec of 2026-12-08)
+
+def _cadastre_db(path):
+    """A tiny made-up cadastre DB in the real schema (TEST DATA, not real properties)."""
+    import sqlite3
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import build_cadastre_db as b
+    con = sqlite3.connect(path)
+    con.executescript(b.SCHEMA + b.INDEXES)
+    con.executemany("INSERT INTO buildings VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
+        ("01000999001001", "900001", "01000999001", "Dzīvojamā ēka", "Triju vai vairāku dzīvokļu mājas",
+         1200.0, 5, 1912, "Ķieģeļu mūris", "V3", 24),
+        ("80760999002001", "900002", "80760999002", "Dzīvojamā māja", "Viena dzīvokļa mājas",
+         180.0, 2, 2006, "Gāzbetona bloki", "V1", 1),
+        ("80760999002002", "900002", "80760999002", "Šķūnis", "Citas ēkas", 20.0, 1, 1990, None, "V4", 0)])
+    con.executemany("INSERT INTO premises VALUES (?,?,?,?,?,?,?)", [
+        ("01000999001001005", "01000999001001", "910005", "Dzīvoklis", 2, 3, 61.2),
+        ("01000999001001006", "01000999001001", "910006", "Dzīvoklis", 3, 3, 61.0),
+        ("01000999001001007", "01000999001001", "910007", "Dzīvoklis", 3, 2, 48.0)])
+    con.executemany("INSERT INTO parcels VALUES (?,?,?,?)", [
+        ("01000999001", 900.0, "Daudzdzīvokļu māju apbūve (900 m²)", "privāta"),
+        ("80760999002", 1500.0, "Individuālo dzīvojamo māju apbūve (1500 m²)", "privāta")])
+    con.executemany("INSERT INTO cad_values VALUES (?,?,?,?)", [
+        ("01000999001001006", "univ", 70000, "2025-01-01"), ("80760999002001", "univ", 150000, "2025-01-01"),
+        ("80760999002", "univ", 40000, "2025-01-01")])
+    con.executemany("INSERT INTO encumbrances VALUES (?,?,?,?,?,?)", [
+        ("80760999002001", "7312050601", "ekspluatācijas aizsargjoslas teritorija ap elektrisko tīklu gaisvadu līniju",
+         0.01, "ha", "2025-02-01"),  # routine in towns: not a risk
+        ("80760999002", "7315030100", "ceļa servitūta teritorija", 0.02, "ha", "2025-02-01")])
+    con.execute("INSERT INTO meta VALUES ('built_at','2026-12-08T00:00:00Z')")
+    con.commit()
+    con.close()
+    return str(path)
+
+
+def test_cadastre_profile_flat_house_and_no_guessing(tmp_path):
+    from pacik_agent import cadastre
+    db = _cadastre_db(tmp_path / "c.db")
+    flat = cadastre.profile("900001", "apartment", area=61, floor=3, path=db)
+    assert flat["match"] == "flat" and flat["flat"]["nr"] == "01000999001001006"
+    assert flat["cadastral_value"]["value"] == 70000 and flat["building"]["year"] == 1912
+    unsure = cadastre.profile("900001", "apartment", area=61, floor=None, path=db)  # two flats fit: no flat
+    assert unsure["match"] == "building" and "flat" not in unsure and unsure["flat_candidates"] == 2
+    house = cadastre.profile("900002", "house", area=120, land_area=2000, path=db)
+    assert house["building"]["nr"] == "80760999002001"  # the dwelling, not the shed
+    assert house["cadastral_value"]["value"] == 190000  # building + land
+    assert len(house["mismatches"]) == 2 and "zemes platība 2000" in house["mismatches"][1]
+    assert house["risks"] == ["ceļa servitūta teritorija"]
+    assert cadastre.profile("999999", "house", area=100, path=db)["status"] == "no_match"
+    assert cadastre.profile(None, "house", area=100, path=db)["status"] == "no_match"
+    links = cadastre.links("https://www.ss.com/msg/lv/x.html", "80760999002001", None)
+    assert links["tirgusdati"].startswith("https://tirgusdati.lv/vesture?q=https%3A")
+    assert links["kadastrakarte"].endswith("q=80760999002001")
+
+
+def test_value_levels_use_deal_quartiles_or_say_why_not():
+    from pacik_agent.valuation import value_levels
+    comps = [{"price_per_m2": x} for x in (1500, 1600, 1700, 1800, 1900, 2000)]
+    lv = value_levels(100_000, 55, comps)
+    assert lv["conservative"] <= 100_000 <= lv["optimistic"] and "6 darījumu" in lv["basis"]
+    house = value_levels(300_000, 150, comps, 240_000, 360_000, "house")
+    assert house["conservative"] == 240_000 and "modeļa" in house["basis"]
+    few = value_levels(100_000, 55, comps[:3], 80_000, 120_000)
+    assert few["conservative"] == 80_000 and "mazāk par 5" in few["basis"]
+
+
+def test_profile_feeds_score_and_telegram_report(tmp_path, monkeypatch):
+    from pacik_agent import alerts, cadastre, enrich
+    db = _cadastre_db(tmp_path / "c.db")
+    monkeypatch.setattr(cadastre, "DB_PATH", db)
+
+    class Valuer(FakeValuer):
+        def value(self, prop):
+            out = super().value(prop)
+            out.update(address_code="900002", levels={"conservative": 230_000, "likely": 250_000,
+                                                      "optimistic": 270_000, "basis": "6 darījumu"},
+                       comparables=[{"address": "Testa iela 3, Mārupe", "date": "2026-05-01", "price": 240_000,
+                                     "price_per_m2": 1900}])
+            return out
+    s = AgentService(Store(), Valuer(250_000))
+    r = pipeline.ingest(s.store, "default", rec(
+        source="ss_com", source_id="homes-summer-residences/riga-region/marupes-pag/h1", property_type="house",
+        address="Testa iela 1, Mārupe", city="Mārupe", area=120, land_area=2000, rooms=4, floor=None,
+        price=300_000, url="https://www.ss.com/msg/lv/real-estate/homes-summer-residences/h1.html",
+        description="Pārdodu savu māju", observed_at=TODAY))
+    lid = r["listing_id"]
+    s.rescore([lid])
+    profile = enrich.build_profile(s, lid)
+    assert profile["status"] == "ok"
+    card = s.card(lid)
+    assert card["score_criteria"]["register"]["fraction"] == 1.0
+    text = alerts.card_text(card)
+    assert "230 000 €" in text and "<b>250 000 €</b>" in text and "Kadastrs:" in text
+    assert "ēka 2006. g." in text and "zeme 1500 m²" in text and "Riski:" in text
+    assert "tirgusdati.lv/vesture" in text and "kadastrakarte.lv" in text and "Testa iela 3" in text
+    assert "kadastrālā vērtība 190 000 €" in text
+    assert enrich.refresh_profiles(s) == 0  # done once per property
+
+
+def test_street_abbreviations_expand():
+    c = PacikValuationClient()
+    assert c.street_variants("Kurzemes pr. 96") == ["Kurzemes prospekts 96"]
+    assert c.street_variants("Valdemāra 39")[0] == "Valdemāra 39"

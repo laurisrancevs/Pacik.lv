@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- PACIK AI Agent: property profile from VZD cadastre open data (building year/floors/area/walls, parcel area and land use, flat match, cadastral value, encumbrances), conservative/likely/optimistic value from deal quartiles, advert-vs-register Lead Score signal, Telegram stage-2 report with deals, risks, advantages, three call arguments and links to tirgusdati.lv / kadastrakarte.lv (no automated use of those sites: their terms forbid it).
 - PACIK AI Agent: instant Telegram alerts now also for the rest of Riga (new tier 5: flats outside the centre, land); no AI follow-up unless the seller looks like the owner. Segments are recomputed once on start-up.
 - PACIK AI Agent: dashboard tab "Monitorings" (PC status, feeds, today's numbers, review list of likely agents); owner/agent correction buttons on the lead card; locked service start-up (fixes a double migration on cold start); monthly cost estimate in PROGRESS.md.
 - PACIK AI Agent: owner/agency filter — five seller classes with reasons, ss.com company block ("Uzņēmums", logo, WWW) read on the owner's PC as yes/no signals, learned agency names, photo watermarks via Gemini; agencies never reach Telegram, likely agents go to a review list (/parbaude).

@@ -191,7 +191,9 @@ class Store:
         ("listings", "seller_class", "TEXT"),         # OWNER_CONFIRMED … UNKNOWN (sellers.py)
         ("listings", "seller_reasons", "TEXT"),       # JSON list: why, for auditing mistakes
         ("listings", "seller_class_manual", "INTEGER NOT NULL DEFAULT 0"),
-        ("listing_pages", "seller_signals_json", "TEXT"),  # company row/logo/www seen in ss.com contacts
+        ("listing_pages", "seller_signals_json", "TEXT"),
+        ("properties", "cadastre_json", "TEXT"),      # VZD cadastre profile (cadastre.py), once per property
+        ("properties", "cadastre_at", "TEXT"),  # company row/logo/www seen in ss.com contacts
     ]
 
     def _migrate(self):
