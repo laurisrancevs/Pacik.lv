@@ -168,7 +168,7 @@ DEFAULT_WEIGHTS = {
     "long_on_market": 10,
     "motivation": 10,     # the seller's own words: "cena runājama", "steidzami", ...
     "register": 5,        # advert differs from the VZD cadastre (area, land, year): a reason to talk
-    "era": 10,            # flats: pre-war or Stalin-era building (owner's priority, 2026-12-08)
+    "era": 20,            # flats: pre-war or Stalin-era building (owner's priority 2026-12-08, doubled 2026-12-09)
 }
 CRITERIA_LV = {
     "owner": "Īpašnieka sludinājums", "photos": "Vājas fotogrāfijas", "text": "Vājš apraksts",

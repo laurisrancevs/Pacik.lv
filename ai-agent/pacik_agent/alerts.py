@@ -5,7 +5,8 @@ After every import / page read the agent looks for:
   (segments.py, tiers 1–5; tier 5 = rest of Riga, without AI), as soon as its page was read and the seller checked
   (sellers.py; at the latest 10 minutes after detection). Sent with the main photo,
   before the AI analysis. Agency adverts (AGENT_*) and "brokers don't call" adverts are
-  not sent at all; UNKNOWN sellers come with a warning.
+  not sent at all; UNKNOWN sellers only after the company check, with a warning.
+  Owner's bar (2026-12-09): price >= 100 000 EUR and Lead Score >= 35 for every property type.
 - **fix**: an advert announced as owner/unknown that later turned out to be an agency's
   gets a short silent correction under the first message.
 - **enriched** (stage 2): the same advert after its page, photos and text were analysed;
@@ -38,7 +39,7 @@ MAX_LINES = 15
 NEW_WINDOW_H = 6          # only adverts first seen in the last 6 hours count as "new"
 MAX_NEW_PER_RUN = 15      # stage-1 messages per run; more are summarised in one message
 STAGE2_WAIT_MIN = 45      # send stage 2 without AI after this long (budget out, PC slow …)
-SELLER_WAIT_MIN = 10      # stage 1 waits this long for the page (company check) before going out anyway
+SELLER_WAIT_MIN = 10      # a likely owner waits this long for the page; everyone else waits for the company check
 MAX_CARDS = 8
 
 HEADINGS = {
@@ -81,15 +82,33 @@ def stage2_ready(c: dict, now: datetime) -> bool:
     return bool(fetched and now - fetched > timedelta(minutes=STAGE2_WAIT_MIN))
 
 
-FLAT_MIN_PRICE = 100_000  # owner, 2026-12-08: flats go to Telegram only above 100 000 EUR ...
-FLAT_MIN_SCORE = 30       # ... and with a Lead Score above 30/100
+MIN_PRICE = 100_000  # owner, 2026-12-09: nothing cheaper than 100 000 EUR goes to Telegram (all property types)
+MIN_SCORE = 35       # owner, 2026-12-09: Lead Score from 35/100 (was > 30, flats only)
+OWNER_CLASSES = ("OWNER_CONFIRMED", "OWNER_LIKELY")
+
+
+def agency_suspect(c: dict) -> bool:
+    """Any sign of a brokerage (owner, 2026-12-09: watch for broker companies): ss.com company block,
+    agency wording, the AI reading of the text, or an agency watermark on the photos."""
+    if c.get("seller_type") == "agent" or str(c.get("seller_class") or "").startswith("AGENT"):
+        return True
+    if c.get("seller_class") in OWNER_CLASSES or c.get("seller_class_manual"):
+        return False
+    analysis = c.get("analysis") or {}
+    looks = ((analysis.get("seller") or {}).get("looks_like") or "").lower()
+    return looks in ("agent", "developer") or bool(str(analysis.get("agency_watermark") or "").strip())
 
 
 def wanted(c: dict | None) -> bool:
-    """Owner's Telegram filter for flats (houses and land are not limited)."""
-    if not c or c.get("property_type") != "apartment":
-        return bool(c)
-    return (c.get("price") or 0) > FLAT_MIN_PRICE and (c.get("score") or 0) > FLAT_MIN_SCORE
+    """Owner's Telegram filter (2026-12-09): no brokerages, price >= 100 000 EUR, Lead Score >= 35.
+    PACIK.LV's own submissions are the owner's leads and always pass."""
+    if not c:
+        return False
+    if c.get("source") == "pacik_submissions":
+        return True
+    if agency_suspect(c):
+        return False
+    return (c.get("price") or 0) >= MIN_PRICE and (c.get("score") or 0) >= MIN_SCORE
 
 
 def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, str, dict]]:
@@ -105,7 +124,9 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
             f"AND COALESCE(l.segment,6)<={segments.ALERT_MAX_SEGMENT} AND l.detected_at>=? AND COALESCE(l.published_ts, l.detected_at)>=? "
             "AND COALESCE(l.contact_outcome,'')!='ignored' "  # a newly added feed's older adverts are not news
             "AND COALESCE(l.seller_type,'unknown')!='agent' AND COALESCE(p.do_not_contact,0)=0 "
-            "AND (p.seller_signals_json IS NOT NULL OR p.page_status IS NOT NULL OR l.detected_at<=?) "
+            # company check first: only a confirmed owner may go out before the page (ss.com company block) is read
+            "AND (p.seller_signals_json IS NOT NULL OR p.page_status IS NOT NULL "
+            "OR (l.seller_class IN ('OWNER_CONFIRMED','OWNER_LIKELY') AND l.detected_at<=?)) "
             "ORDER BY CASE l.seller_class WHEN 'OWNER_CONFIRMED' THEN 0 WHEN 'OWNER_LIKELY' THEN 1 ELSE 2 END, "
             "l.segment, l.detected_at DESC", (tenant, since, since, waited)):
         card = svc.card(row["id"])
@@ -127,6 +148,8 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
         if card and not card.get("analysis") and (card.get("segment") or 6) > _ai_max_segment() \
                 and card.get("seller_type") != "owner":
             continue  # rest of Riga: no AI analysis, so no second message
+        if card and not wanted(card):
+            continue  # score fell below the bar or the AI found an agency: no second message
         if card and stage2_ready(card, now):
             found[f"enr:{card['id']}"] = (f"enr:{card['id']}", "enriched", card)
     two_stage = {e[2]["id"] for e in found.values()} | {
@@ -210,9 +233,15 @@ def _facts(c: dict) -> list[str]:
     return [size, money]
 
 
+def _era_mark(c: dict) -> str:
+    """Owner's priority (2026-12-09): pre-war and Stalin-era flats stand out."""
+    label = c.get("segment_label") or ""
+    return "🏛 " if ("pirmskara" in label or "Staļina" in label) else ""
+
+
 def new_text(c: dict) -> str:
     """Stage 1: what the RSS feed told us, at once. Short: Telegram photo captions stop at 1024."""
-    lines = [f"🆕 <b>Jauns · {_esc(c.get('segment_label') or 'sludinājums')}</b>", _title(c), *_facts(c)]
+    lines = [f"{_era_mark(c)}🆕 <b>Jauns · {_esc(c.get('segment_label') or 'sludinājums')}</b>", _title(c), *_facts(c)]
     when = []
     if c.get("published_ts"):
         when.append(f"Publicēts {riga_time(c['published_ts'])}")
@@ -248,7 +277,7 @@ def card_text(c: dict) -> str:
         head = f"📝 <b>PACIK.LV: īpašnieks {intent} · {c['score']}/100</b> — kontakts panelī"
     lines = [head]
     if c.get("segment_label") and c["source"] == "ss_com":
-        lines.append(f"📍 {_esc(c['segment_label'])}")
+        lines.append(f"{_era_mark(c) or '📍 '}{_esc(c['segment_label'])}")
     lines += [_title(c), *_facts(c)]
     analysis = c.get("analysis") or {}
     photo = analysis.get("photo_quality") or {}

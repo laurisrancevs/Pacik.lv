@@ -1159,7 +1159,7 @@ def test_two_stage_alert_with_photo_then_reply(svc):
                      ((datetime.now(timezone.utc) - __import__("datetime").timedelta(minutes=15)).isoformat(timespec="seconds"), waiting))
     sent_before = len(bot.sent)
     alerts.notify(svc, bot, 1, now=later)
-    # seller unknown keeps its Lead Score at 30 or below: flats need > 30 (owner, 2026-12-08), so not sent
+    # seller unknown and its page never read: no company check, so not sent (owner, 2026-12-09)
     assert svc.card(waiting)["score"] <= 30 and not alerts.wanted(svc.card(waiting))
     assert len(bot.sent) == sent_before
 
@@ -1586,8 +1586,14 @@ def test_owner_flat_rules_floor_series_era_and_telegram_bar(svc):
     card = svc.card(pre["listing_id"])
     assert card["segment"] == 1 and card["score_criteria"]["era"]["fraction"] == 1.0
     assert "pirmskara" in card["segment_label"]
-    # Telegram bar for flats
-    flat = {"property_type": "apartment", "price": 100_001, "score": 31}
-    assert alerts.wanted(flat)
-    assert not alerts.wanted(flat | {"price": 100_000}) and not alerts.wanted(flat | {"score": 30})
-    assert alerts.wanted({"property_type": "house", "price": 50_000, "score": 10})  # houses are not limited
+    # Telegram bar (owner, 2026-12-09): >= 100 000 EUR, Lead Score >= 35, no brokerages, all types
+    flat = {"property_type": "apartment", "price": 100_000, "score": 35}
+    assert alerts.wanted(flat) and alerts.wanted(flat | {"property_type": "house"})
+    assert not alerts.wanted(flat | {"price": 99_999}) and not alerts.wanted(flat | {"score": 34})
+    assert not alerts.wanted({"property_type": "house", "price": 50_000, "score": 60})  # houses too now
+    assert not alerts.wanted(flat | {"seller_class": "AGENT_LIKELY"})
+    assert not alerts.wanted(flat | {"analysis": {"seller": {"looks_like": "agent"}}})
+    assert not alerts.wanted(flat | {"analysis": {"agency_watermark": "Latio"}})
+    assert alerts.wanted(flat | {"seller_class": "OWNER_LIKELY", "analysis": {"seller": {"looks_like": "agent"}}})
+    assert alerts.wanted({"source": "pacik_submissions", "price": None, "score": 10})  # own site leads always
+    assert alerts._era_mark(card) == "🏛 "
