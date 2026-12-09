@@ -328,6 +328,20 @@ Owner: "Lai ai bots neatlasa dzīvokļus kuri atrodas 1. stāvā un sērija dzī
 
 Tests: 101 passed. Revision `pacik-ai-agent-00032-mrc` (segments `2026-12-08.4`; all active leads re-scored once on start-up).
 
+### Owner's Telegram filter, round 2 (2026-12-09)
+
+Owner: "Lead score no 35 … pievērš uzmanību uz mākleru kompānijām … pastiprināti pirmskara un staļina laika dzīvokļiem Rīgā … lētākus sludinājumus par 100 000 Euro lai nesūta".
+
+Why: on 2026-12-09 the bot was sending many houses and plots under 100 000 EUR with scores of 20–25, because the bar applied to flats only.
+
+- `alerts.wanted` now applies to **every property type**: price >= 100 000 EUR **and** Lead Score >= 35. PACIK.LV's own submissions always pass. Used by new, enriched (newly), HOT and price-cut alerts.
+- **Brokerages** (`alerts.agency_suspect`): not sent if the ss.com company block, agency wording, the AI's reading of the text (agent/developer) or a photo watermark points to an agency, unless the seller is classed as owner or was set by hand.
+- **Company check before sending:** only a likely owner may go out 10 minutes after detection without a read page. Everyone else waits until the PC reader has read the advert page (company block).
+- **Pre-war/Stalin**: the `era` weight is doubled from 10 to 20. These adverts are marked 🏛 in Telegram.
+- Found: the PC page reader (Windows task) had not read advert pages since 2026-12-08 10:06 UTC, so seller checks stayed UNKNOWN. The script works when run by hand; see the note below.
+
+Tests: 101 passed. Revision `pacik-ai-agent-00033-wtn`.
+
 ## Next tasks (phase 2)
 
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.

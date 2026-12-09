@@ -25,7 +25,7 @@ https://tirgusdati.lv/vesture?q=<ss.com advert> and https://kadastrakarte.lv/ipa
 pages are ever fetched, whatever the agent answers. On errors it waits and carries on.
 
 Identity token and agent key come from the local `gcloud` login (nothing on disk).
-Standard library only. Log: %LOCALAPPDATA%\PACIK\sscom.log
+Standard library only. Log: sscom.log next to this script (C:\Users\noteb\PACIK).
 Run by hand:  python sscom_uploader.py
 """
 import base64
@@ -55,7 +55,8 @@ FEEDS = FAST_FEEDS + [  # everything else: every 10 minutes
 ]
 FAST_EVERY_S, ALL_EVERY_S = 120, 600
 USER_AGENT = "PACIK-AI-Agent/0.2 (+https://pacik.lv; listing reader)"
-LOG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PACIK"
+# Next to this script: %LOCALAPPDATA% is virtualised for some packaged apps, so a log there may not be the one the task writes.
+LOG_DIR = Path(__file__).resolve().parent
 PAGE_URL = re.compile(r"^https://www\.ss\.com/msg/lv/real-estate/[a-z0-9_\-/]+\.html$")
 PHOTO_URL = re.compile(r"^https://i\.ss\.com/gallery/[0-9/]+/[a-z0-9_\-]+\.800\.jpg$")
 PAGE_PAUSE_S, PHOTO_PAUSE_S = 5, 1
