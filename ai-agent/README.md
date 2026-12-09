@@ -37,7 +37,7 @@ The uploader on the owner's PC uses the standard library only. It does three thi
 
 The server accepts only known feed paths and rejects DOCTYPE or ENTITY. It then parses, values and scores with the same code as a direct fetch.
 
-Install location: `%LOCALAPPDATA%\PACIK\sscom_uploader.py`. The log is `sscom.log` in the same folder.
+Install location: `C:\Users\noteb\PACIK\sscom_uploader.py` (since 2026-12-09). The log is `sscom.log` in the same folder. Do not install it under `%LOCALAPPDATA%`: files written there from the Claude desktop app are virtualised into the app's package folder, so the Windows task kept running an old copy (RSS only, no advert pages) from 2026-12-08 to 2026-12-09.
 
 Remove the task:
 

@@ -338,7 +338,7 @@ Why: on 2026-12-09 the bot was sending many houses and plots under 100 000 EUR w
 - **Brokerages** (`alerts.agency_suspect`): not sent if the ss.com company block, agency wording, the AI's reading of the text (agent/developer) or a photo watermark points to an agency, unless the seller is classed as owner or was set by hand.
 - **Company check before sending:** only a likely owner may go out 10 minutes after detection without a read page. Everyone else waits until the PC reader has read the advert page (company block).
 - **Pre-war/Stalin**: the `era` weight is doubled from 10 to 20. These adverts are marked 🏛 in Telegram.
-- Found: the PC page reader (Windows task) had not read advert pages since 2026-12-08 10:06 UTC, so seller checks stayed UNKNOWN. The script works when run by hand; see the note below.
+- **PC reader fixed:** the Windows task had been running the old RSS-only reader since 2026-12-08, so no advert pages were read and seller checks stayed UNKNOWN. The new reader had been written under `%LOCALAPPDATA%`, which the Claude desktop app virtualises: only the app saw it. The reader now lives in `C:\Users\noteb\PACIK\` (log next to it), and the task points there. Verified: 51 pages read in the first 5 minutes, 31 of them recognised as agencies.
 
 Tests: 101 passed. Revision `pacik-ai-agent-00033-wtn`.
 
