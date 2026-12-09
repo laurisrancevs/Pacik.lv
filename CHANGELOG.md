@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- Cloud Scheduler `pacik-site-warmup` pings `/health` every 5 minutes so the first visitor after a quiet period does not wait for a cold start.
 - Address autocomplete: a town typed after an address that does not exist there ("Meža iela 3, Ādaži") still lifts that town's addresses (Garciems, Ādažu nov.) above Rīga.
 - `/robots.txt` and `/sitemap.xml` for search engines (API paths excluded).
 

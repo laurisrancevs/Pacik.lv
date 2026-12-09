@@ -50,7 +50,8 @@ never committed or pasted into chat.
 - Budget "PACIK-LV-monthly": 50 EUR per month on project `pacik-lv`. Email alerts go to billing admins
   at 50%, 90% and 100% of actual spend, and at 100% of forecast.
 - The main cost driver is Cloud Run instance time at 4 vCPU / 16 GiB. Instances scale to 0 when idle,
-  but each cold start loads all the data.
+  but each cold start loads all the data. Cloud Scheduler `pacik-site-warmup` (`*/5 * * * *`, GET `/health`
+  on the run.app URL, no auth) keeps an instance warm; with request-based billing the idle time is free.
 - Before scaling traffic, re-estimate costs and consider a slimmer cadastre lookup (ARCHITECTURE.md).
 
 ## Not in place yet

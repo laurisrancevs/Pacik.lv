@@ -113,9 +113,10 @@ Public site since 2026-12-06: **https://pacik.lv** (Firebase Hosting → Cloud R
 
 1. **Data deadline:** VZD keeps the old deal datasets only until the end of 2026; the refresh must move
    to the successor datasets (docs/DATA_SOURCES.md).
-2. **Cold start:** with min 0 instances, the first visitor after a quiet period waits ~45 s (page and
-   API share the service). Keeping one instance warm costs about 30–40 USD per month: needs the
-   owner's approval.
+2. **Cold start:** min 0 instances; since 2026-12-09 Cloud Scheduler `pacik-site-warmup` calls `/health`
+   every 5 min (owner approved) so an instance normally stays warm. With CPU throttling the idle instance
+   is not billed (~0.10 USD/month for the job). Cloud Run may still recycle an instance now and then, so
+   an occasional ~45 s wait remains possible; min 1 instance (30–40 USD/month) would remove it.
 3. **Performance:** apartment valuation still scans 611k addresses and 231k deals per request (0.5–2 s).
 4. **Security:** the rate limit is per instance, not global; services run as the default compute
    service account.
@@ -138,7 +139,7 @@ Public site since 2026-12-06: **https://pacik.lv** (Firebase Hosting → Cloud R
 ## Next tasks
 
 1. Move the data refresh to the VZD successor datasets before 2026-12-31.
-2. Serve the static page from the CDN; decide (owner) on one warm instance.
+2. Serve the static page from the CDN (the warm-up ping covers most cold starts).
 3. Pipedrive: reconciliation job; commission once the owner gives the rate.
 4. Valuation: use condition/floor; house material; separate calibration window.
 5. Staging service and CSP.
