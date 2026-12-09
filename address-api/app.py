@@ -10,7 +10,7 @@ from datetime import datetime, date
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, HTTPException, Request, Path
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import storage
 
@@ -474,6 +474,32 @@ def pacik_riga_hero_webp():
 def privacy_policy():
     return FileResponse("/app/privatums.html", media_type="text/html; charset=utf-8",
                         headers={"Cache-Control": "public, max-age=600"})
+
+
+ROBOTS_TXT = """User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /search
+Disallow: /valuation
+Sitemap: https://pacik.lv/sitemap.xml
+"""
+
+SITEMAP_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://pacik.lv/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://pacik.lv/privatums</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>
+"""
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt():
+    return Response(ROBOTS_TXT, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml():
+    return Response(SITEMAP_XML, media_type="application/xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/pacik-share.jpg", include_in_schema=False)

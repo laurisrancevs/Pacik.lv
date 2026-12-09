@@ -107,3 +107,14 @@ def test_exact_house_before_longer_numbers():
 def test_main_house_before_its_blocks():
     rows = [{"STD": a} for a in ["Dzirnavu iela 55 k-2, Rīga, LV-1010", "Dzirnavu iela 55, Rīga, LV-1010"]]
     assert addresses("Dzirnavu iela 55", rows) == ["Dzirnavu iela 55, Rīga, LV-1010", "Dzirnavu iela 55 k-2, Rīga, LV-1010"]
+
+
+def test_town_that_matched_nothing_still_lifts_its_addresses():
+    rows = [{"STD": a, "KODS": str(i)} for i, a in enumerate([
+        "Meža iela 3, Rīga, LV-1048",
+        "Meža iela 3, Aglona, Aglonas pag., Preiļu nov., LV-5304",
+        "Meža iela 3, Garciems, Carnikavas pag., Ādažu nov., LV-2163",
+    ])]
+    found = [r["address"] for r in AddressSearch(rows).search("Meža iela 3, Ādaži")]
+    assert found[0].startswith("Meža iela 3, Garciems")
+    assert found[1] == "Meža iela 3, Rīga, LV-1048"

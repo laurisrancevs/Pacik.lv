@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09
+- Address autocomplete: a town typed after an address that does not exist there ("Meža iela 3, Ādaži") still lifts that town's addresses (Garciems, Ādažu nov.) above Rīga.
+- `/robots.txt` and `/sitemap.xml` for search engines (API paths excluded).
+
 ## 2026-12-08
 - Result page: "Par īpašumu reģistrā" block with VZD cadastre facts (building year, floors, walls, flats; flat if identified by area; land area and use; cadastral value marked as not a market value; heritage/flood and other restrictions in short Latvian; differences from the entered area). The calibrated range ends are labelled Konservatīvā / Optimistiskā. Same cadastre profile as the PACIK AI Agent (`property_profile.py`).
 - Address autocomplete with numbers: a flat number ("95-23", "dz. 5") is dropped because the register lists buildings; when nothing matches, trailing words are dropped so the nearest addresses still show; the exact house comes before longer numbers and blocks (12 before 120, 55 before 55 k-2). The page ignores late answers to older keystrokes, waits 150 ms while typing and says when no address is found.

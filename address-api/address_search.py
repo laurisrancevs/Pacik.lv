@@ -53,6 +53,11 @@ def fold(text):
     return _NON_WORD.sub(" ", text).strip()
 
 
+def _hints(words):
+    """Word starts for the words a shortened retry dropped; endings cut so "adazi" also finds "Ādažu nov."."""
+    return [" " + word[:max(3, len(word) - 2)] for word in words if len(word) >= 3 and not word.isdigit()]
+
+
 class AddressSearch:
     def __init__(self, rows):
         # " word word ..." so that a word-start test is a plain substring test: " miera" in key.
@@ -70,16 +75,18 @@ class AddressSearch:
         return start, bisect.bisect_left(self._keys, prefix + "￿", start)
 
     def search(self, query, limit=10):
-        words = fold(strip_flat(query)).split()
+        words = words_all = fold(strip_flat(query)).split()
         scan = True  # the slow full scan only for the query as typed, not for every shortened retry
+        dropped = []
         while words:
-            found = self._search(words, limit, scan)
+            found = self._search(words, limit, scan, _hints(dropped))
             if found:
                 return found
             words, scan = words[:-1], False
+            dropped.insert(0, words_all[len(words)])
         return []
 
-    def _search(self, words, limit, scan):
+    def _search(self, words, limit, scan, hints=()):
         needles = [" " + word for word in words]
         whole = " " + " ".join(words)
         rest = needles[1:]
@@ -90,7 +97,9 @@ class AddressSearch:
                 partial = _house(address) != words[-1]  # house 12 before 120, 121, ...
             else:
                 partial = len(words) == 1 and last_word not in key + " "
-            return (rank, not (key + " ").startswith(whole + " "), partial, address.startswith('"'), ", Rīga, " not in address + ", ",
+            # a word that matched nothing (often the town: "Meža iela 3, Ādaži") still lifts the addresses that mention it
+            missed = bool(hints) and not any(hint in key for hint in hints)
+            return (rank, not (key + " ").startswith(whole + " "), partial, missed, address.startswith('"'), ", Rīga, " not in address + ", ",
                     _natural(fold(address.split(",", 1)[0])), _natural(key), length, address, code)
 
         start, end = self._prefix_range(needles[0])

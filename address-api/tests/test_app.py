@@ -213,3 +213,10 @@ def test_profile_missing_file_never_breaks_valuation(client, models, monkeypatch
     body = client.get("/valuation", params={"q": "Meža iela 5", "area": 150, "city": "Ogre",
                                             "property_type": "Privātmāja"}).json()
     assert body["estimated_value"] == 150_000 and body["property_profile"] is None
+
+
+def test_robots_and_sitemap_are_served(client):
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200 and "Sitemap: https://pacik.lv/sitemap.xml" in robots.text
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.status_code == 200 and "<loc>https://pacik.lv/privatums</loc>" in sitemap.text
