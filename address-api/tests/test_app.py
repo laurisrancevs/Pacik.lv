@@ -248,7 +248,8 @@ def test_flats_endpoint_lists_flats_in_order(client, monkeypatch, tmp_path):
     body = client.get("/flats", params={"building": "900009"}).json()
     assert body["available"] is True
     assert [f["number"] for f in body["flats"]] == ["1", "2"]
-    assert body["flats"][1] == {"code": "900101", "number": "2", "area": 61.5, "floor": 1, "premises": 4}
+    assert body["flats"][1] == {"code": "900101", "number": "2", "address": "Test iela 1 - 2, Ogre",
+                                "area": 61.5, "floor": 1, "premises": 4}
     assert client.get("/flats", params={"building": "123456"}).json()["flats"] == []
     assert client.get("/flats", params={"building": "12ab56"}).status_code == 422
 
@@ -304,3 +305,21 @@ def test_picked_flat_in_second_building_at_same_address(monkeypatch, tmp_path):
     # A premise of a building at another address is ignored (falls back to the default building).
     p = property_profile.profile("900009", "apartment", area=70, premise_nr="74000888001001001")
     assert p["building"]["nr"] == "74000999001002" and "flat" not in p
+
+
+def test_search_suggests_flats_when_a_flat_number_is_typed(client, monkeypatch, tmp_path):
+    import flats
+    import address_search
+    monkeypatch.setattr(flats, "DB_PATH", _flats_db(tmp_path / "f.db"))
+    rows = [{"STD": "Test iela 1, Ogre", "KODS": "900009"}, {"STD": "Test iela 3, Ogre", "KODS": "900010"}]
+    monkeypatch.setattr(pacik, "addresses", rows)
+    monkeypatch.setattr(pacik, "address_index", address_search.AddressSearch(rows))
+    results = client.get("/search", params={"q": "Test iela 1-2"}).json()["results"]
+    assert results[0] == {"address": "Test iela 1 - 2, Ogre", "object_code": "900009",
+                          "building_address": "Test iela 1, Ogre", "flat_code": "900101", "flat_number": "2",
+                          "area": 61.5, "floor": 1}
+    assert results[1]["address"] == "Test iela 1, Ogre"  # the building itself stays pickable
+    every = client.get("/search", params={"q": "Test iela 1 dz."}).json()["results"]
+    assert [r.get("flat_number") for r in every][:2] == ["1", "2"]
+    plain = client.get("/search", params={"q": "Test iela 1"}).json()["results"]
+    assert all("flat_code" not in r for r in plain)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-10
+- Flat numbers in the address box: typing a flat ("Brīvības iela 40-13", "40 dz. 13", "40-") lists that building's flats first (with register area and floor); picking a building lists its flats right away. A picked flat fills in step 2 (type Dzīvoklis, flat, area). `/search` results for flats carry `flat_code`, `flat_number`, `building_address`, `area`, `floor`.
 - Flat numbers: after an apartment address is picked, the form lists the building's flats from the VZD address register (number, register area, floor) with a "Mana dzīvokļa nav sarakstā" option; a picked flat fills in the area (editable), and the result page shows that flat's register facts. Without a list, a free-text flat number field. The flat number is stored as `flatNumber` and shown in the Pipedrive lead address ("Brīvības iela 40 - 12, Rīga"). New `GET /flats`, `flat_code` on `/valuation`, `flats.db` built by `build_flats_db.py`. Firestore rules allow the optional `flatNumber`.
 
 ## 2026-12-09

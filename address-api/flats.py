@@ -41,10 +41,22 @@ def flats_in_building(building_code: str, path: str | None = None) -> list[dict]
     if not available(path):
         return None
     rows = _con(path).execute(
-        "SELECT code, name, area, floor, premises FROM flats WHERE building=? ORDER BY sort LIMIT ?",
+        "SELECT code, name, std, area, floor, premises FROM flats WHERE building=? ORDER BY sort LIMIT ?",
         (building_code, MAX_FLATS)).fetchall()
-    return [{"code": r["code"], "number": r["name"], "area": r["area"], "floor": r["floor"],
+    return [{"code": r["code"], "number": r["name"], "address": r["std"], "area": r["area"], "floor": r["floor"],
              "premises": r["premises"]} for r in rows]
+
+
+def suggestions(building: dict, typed: str, limit: int = 10, path: str | None = None) -> list[dict]:
+    """Flat suggestions in one building for the address box: exact number first, then numbers starting
+    with what was typed, in register order. `building` is a /search result."""
+    items = flats_in_building(building.get("object_code") or "", path) or []
+    typed = (typed or "").casefold()
+    exact = [f for f in items if f["number"].casefold() == typed]
+    starts = [f for f in items if f["number"].casefold().startswith(typed) and f not in exact]
+    return [{"address": f["address"] or f"{building['address']} - {f['number']}", "object_code": building["object_code"],
+             "building_address": building["address"], "flat_code": f["code"], "flat_number": f["number"],
+             "area": f["area"], "floor": f["floor"]} for f in (exact + starts)[:limit]]
 
 
 def flat(flat_code: str, path: str | None = None) -> dict | None:

@@ -11,7 +11,7 @@ message.
 | `GET /` | The website | — |
 | `GET /health`, `GET /api` | Status and loaded data counts | — |
 | `GET /flats?building=` | Flats of a building (`object_code` from /search) in register order → `{"available": true, "flats": [{"code", "number", "area", "floor", "premises"}]}`; `available: false` when `flats.db` is missing | 60/min |
-| `GET /search?q=` | Address autocomplete (min 3 characters) → `{"results": [{"address": ...}]}` | 120/min |
+| `GET /search?q=` | Address autocomplete (min 3 characters) → `{"results": [{"address": ...}]}`. When a flat is typed ("40-13", "40 dz. 13", "40-"), the best building's matching flats come first with `flat_code`, `flat_number`, `building_address`, `area`, `floor` | 120/min |
 | `GET /valuation` | Valuation (below) | 30/min |
 | `POST /api/v1/leads/{submissionId}/sync` | Push a stored lead to Pipedrive | 10/min |
 

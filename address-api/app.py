@@ -710,9 +710,17 @@ def search_address(
             detail="Adrešu dati nav ielādēti"
         )
 
+    results = address_index.search(q[:200])
+    typed_flat = address_search.flat_part(q[:200])
+    if typed_flat is not None and results:
+        # "Brīvības iela 40-13": the flats of the best matching building first, then the buildings.
+        try:
+            results = (flats.suggestions(results[0], typed_flat) + results)[:10]
+        except Exception:
+            logger.exception("flat suggestions failed")
     return {
         "query": q,
-        "results": address_index.search(q[:200])
+        "results": results
     }
 
 

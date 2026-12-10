@@ -34,7 +34,7 @@ background-color:#071b2c}
 .hero-inner{max-width:1240px;margin:auto;padding:70px 30px 68px;position:relative;z-index:4}.hero-content{max-width:760px}.pill{display:inline-flex;gap:9px;align-items:center;border:1px solid rgba(69,215,194,.55);border-radius:999px;padding:9px 15px;color:#eef;font-size:13px;background:rgba(6,30,43,.32)}.pill b{color:var(--teal)}
 .hero h1{font-size:58px;line-height:1.02;letter-spacing:-.045em;margin:24px 0 14px;max-width:790px;text-shadow:0 2px 20px rgba(0,0,0,.18)}.accent{color:var(--teal)}.lead{font-size:23px;line-height:1.35;margin:0 0 30px;max-width:610px}.mini-benefits{display:flex;gap:28px;margin:28px 0}.mini{display:flex;gap:11px;align-items:center}.ico{width:44px;height:44px;border-radius:50%;background:rgba(18,191,168,.18);display:grid;place-items:center;color:var(--teal);font-size:22px}.mini strong{display:block;font-size:13px}.mini span{font-size:11px;color:#dbe5ea}
 .searchbar{max-width:720px;background:#fff;padding:8px;border-radius:14px;display:flex;box-shadow:0 18px 45px rgba(0,0,0,.22);position:relative}.searchbar input{flex:1;border:0;outline:0;padding:15px 16px;font-size:15px;min-width:0}.searchbar button{border:0;background:linear-gradient(135deg,var(--teal2),#37c9b8);color:#fff;border-radius:10px;padding:0 30px;font-weight:800;font-size:15px;cursor:pointer}.hint{font-size:12px;font-style:italic;margin:14px 0 0 120px;color:#fff}
-#addressSuggestions{position:absolute;left:8px;right:205px;top:64px;z-index:20;max-height:240px;overflow:auto;border-radius:10px;box-shadow:0 12px 35px rgba(0,0,0,.18)}#addressSuggestions>div{background:#fff;color:var(--ink);padding:12px 15px;border-bottom:1px solid #edf0f2;cursor:pointer;font-size:14px}#addressSuggestions>div:hover{background:#effbf8}#addressSuggestions>div.suggestion-note,#addressSuggestions>div.suggestion-note:hover{cursor:default;color:var(--muted);background:#fff}
+#addressSuggestions{position:absolute;left:8px;right:205px;top:64px;z-index:20;max-height:240px;overflow:auto;border-radius:10px;box-shadow:0 12px 35px rgba(0,0,0,.18)}#addressSuggestions>div{background:#fff;color:var(--ink);padding:12px 15px;border-bottom:1px solid #edf0f2;cursor:pointer;font-size:14px}#addressSuggestions>div:hover{background:#effbf8}#addressSuggestions .suggestion-meta{display:block;font-size:12px;color:var(--muted);margin-top:2px}#addressSuggestions>div.suggestion-note,#addressSuggestions>div.suggestion-note:hover{cursor:default;color:var(--muted);background:#fff}
 .section{padding:64px 28px}.wrap{max-width:1180px;margin:auto}.section h2{text-align:center;font-size:34px;letter-spacing:-.035em;margin:0 0 42px}.section h2 b{color:var(--teal2)}
 .features{display:grid;grid-template-columns:repeat(4,1fr);gap:30px;text-align:center}.feature .round{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;background:linear-gradient(145deg,#e9fbf7,#f7fffd);border:1px solid #dff5f0;display:grid;place-items:center;font-size:28px;color:#09263b}.feature h3{font-size:16px;margin:0 0 7px}.feature p{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
 .consult{margin-top:44px;background:linear-gradient(90deg,#e9fbf7,#f6fffd);border-radius:13px;padding:20px 28px;display:flex;align-items:center;gap:18px}.consult .copy{flex:1}.consult strong{display:block;margin-bottom:5px}.consult span{font-size:13px;color:var(--muted)}.consult a{border:1px solid var(--ink);border-radius:12px;padding:13px 22px;text-decoration:none;color:var(--ink);font-weight:750;font-size:13px}
@@ -213,6 +213,8 @@ const addressSuggestions = document.getElementById("addressSuggestions");
 const pacikState = { submissionId: null, valuation: null, saleAnswered: false, consultationRequested: false };
 // VZD address code of the building picked from the suggestions; flat numbers are looked up by it.
 let selectedBuildingCode = null, lastAddressResults = [];
+// A flat picked straight from the address box: {code, number, area, floor, buildingAddress}.
+let pickedFlat = null;
 const flatCache = {};
 
 // Only the answer to the latest keystroke may fill the list (a slower, older answer is ignored).
@@ -235,16 +237,7 @@ async function searchAddress(query, seq) {
         addressSuggestions.innerHTML = "";
         const results = data.results || [];
         lastAddressResults = results;
-        results.forEach(item => {
-            const div = document.createElement("div");
-            div.textContent = item.address;
-            div.onclick = function () {
-                addressInput.value = item.address;
-                selectedBuildingCode = item.object_code || null;
-                addressSuggestions.innerHTML = "";
-            };
-            addressSuggestions.appendChild(div);
-        });
+        renderSuggestions(results);
         if (!results.length) {
             const note = document.createElement("div");
             note.className = "suggestion-note";
@@ -254,6 +247,59 @@ async function searchAddress(query, seq) {
     } catch (error) {
         console.error("Adrešu meklēšanas kļūda:", error);
     }
+}
+
+function flatMeta(item) {
+    const parts = [];
+    if (item.area) parts.push(String(item.area).replace(".", ",") + " m²");
+    if (item.floor !== null && item.floor !== undefined) parts.push(item.floor > 0 ? item.floor + ". stāvs" : "pagrabstāvs");
+    return parts.join(" · ");
+}
+function renderSuggestions(results) {
+    results.forEach(item => {
+        const div = document.createElement("div");
+        div.textContent = item.address;
+        const meta = item.flat_code ? flatMeta(item) : "";
+        if (meta) {
+            const small = document.createElement("span");
+            small.className = "suggestion-meta";
+            small.textContent = meta;
+            div.appendChild(small);
+        }
+        div.onclick = () => pickSuggestion(item);
+        addressSuggestions.appendChild(div);
+    });
+}
+function pickSuggestion(item) {
+    addressInput.value = item.address;
+    selectedBuildingCode = item.object_code || null;
+    pickedFlat = item.flat_code ? { code: item.flat_code, number: item.flat_number, area: item.area,
+                                    floor: item.floor, buildingAddress: item.building_address } : null;
+    addressSuggestions.innerHTML = "";
+    if (!pickedFlat && selectedBuildingCode) offerFlats(item);
+}
+// After a building is picked, its flats are listed right in the address box (picking one is optional).
+async function offerFlats(building) {
+    const code = building.object_code;
+    const list = await fetchFlats(code);
+    if (!list || !list.length || selectedBuildingCode !== code || pickedFlat || addressInput.value !== building.address) return;
+    addressSuggestions.innerHTML = "";
+    const note = document.createElement("div");
+    note.className = "suggestion-note";
+    note.textContent = "Izvēlies dzīvokli vai spied „Uzzināt īpašuma vērtību”.";
+    addressSuggestions.appendChild(note);
+    renderSuggestions(list.map(f => ({ address: f.address || building.address.replace(",", " - " + f.number + ","),
+        object_code: code, building_address: building.address, flat_code: f.code, flat_number: f.number,
+        area: f.area, floor: f.floor })));
+}
+// The building address (without the flat) for valuation, CRM and the summary.
+function baseAddress() {
+    return pickedFlat && pickedFlat.buildingAddress ? pickedFlat.buildingAddress : addressInput.value.trim();
+}
+// "Brīvības iela 40-13" / "Brīvības iela 40 dz. 13" -> "13"
+function typedFlat(text) {
+    const match = /\d+[a-jl-z]?\s*-\s*(\d+[a-z]?)\s*(?:,|$)/i.exec(text) || /\b(?:dz|dzīv|dzīvoklis)\.?\s*(\d+[a-z]?)\s*(?:,|$)/i.exec(text);
+    return match ? match[1].toLowerCase() : null;
 }
 
 // "Brīvības iela 100, Rīga, LV-1050"            -> street "Brīvības iela 100", city "Rīga"
@@ -298,12 +344,31 @@ function nextStep() {
     addressError.hidden = true;
     addressSuggestions.innerHTML = "";
     if (!selectedBuildingCode) {
-        const exact = lastAddressResults.find(item => item.address.toLowerCase() === address.toLowerCase());
-        selectedBuildingCode = exact ? exact.object_code || null : null;
+        let exact = lastAddressResults.find(item => item.address.toLowerCase() === address.toLowerCase());
+        const top = lastAddressResults[0];
+        if (!exact && top && top.flat_code && typedFlat(address) === String(top.flat_number).toLowerCase()) exact = top;
+        if (exact) pickSuggestion(exact);
     }
     resetFlatField();
-    document.getElementById("selectedAddress").textContent = address;
+    document.getElementById("selectedAddress").textContent = addressInput.value.trim();
     showStep("step2");
+    if (pickedFlat) {
+        const flat = pickedFlat;
+        document.getElementById("propertyType").value = "Dzīvoklis";
+        updatePropertyFields();
+        loadFlats().then(() => {
+            if (pickedFlat !== flat) return;
+            const select = document.getElementById("flatSelect");
+            if (!select.hidden && [...select.options].some(o => o.value === flat.code)) {
+                select.value = flat.code;
+                select.dispatchEvent(new Event("change"));
+            } else {
+                const input = document.getElementById("flatNumber");
+                input.value = flat.number;
+                input.hidden = false;
+            }
+        });
+    }
 }
 function backStep() { closePacikWizard(); }
 
@@ -362,7 +427,7 @@ function showConsultationDone(phone) {
     document.getElementById("doneTitle").focus({ preventScroll: true });
 }
 
-addressInput.addEventListener("input", () => { document.getElementById("addressError").hidden = true; selectedBuildingCode = null; });
+addressInput.addEventListener("input", () => { document.getElementById("addressError").hidden = true; selectedBuildingCode = null; pickedFlat = null; });
 addressInput.addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); nextStep(); }
 });
@@ -400,6 +465,7 @@ function flatLabel(f) {
     return parts.join(" · ");
 }
 function resetFlatField() {
+    flatFill = { code: null, promise: null };
     const select = document.getElementById("flatSelect");
     select.innerHTML = '<option value="">Dzīvokļa numurs</option>';
     select.hidden = true;
@@ -414,25 +480,32 @@ function resetFlatField() {
 function showFlatTextInput() {
     document.getElementById("flatNumber").hidden = false;
 }
-async function loadFlats() {
-    const select = document.getElementById("flatSelect");
-    const code = selectedBuildingCode;
-    if (!code) { select.hidden = true; showFlatTextInput(); return; }
-    if (select.dataset.building === code) return;
-    select.dataset.building = code;
-    try {
-        if (!flatCache[code]) {
-            const response = await fetch(PACIK_API + "/flats?building=" + encodeURIComponent(code));
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            flatCache[code] = (await response.json()).flats || [];
-        }
-    } catch (error) {
-        console.error("Dzīvokļu saraksta kļūda:", error);
-        flatCache[code] = null;
+const flatRequests = {};
+function fetchFlats(code) {
+    if (flatCache[code]) return Promise.resolve(flatCache[code]);
+    if (!flatRequests[code]) {
+        flatRequests[code] = fetch(PACIK_API + "/flats?building=" + encodeURIComponent(code))
+            .then(response => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
+            .then(data => { const list = data.flats || []; if (list.length) flatCache[code] = list; return list; })
+            .catch(error => { console.error("Dzīvokļu saraksta kļūda:", error); return null; })
+            .finally(() => { delete flatRequests[code]; });
     }
+    return flatRequests[code];
+}
+let flatFill = { code: null, promise: null };
+function loadFlats() {
+    const code = selectedBuildingCode;
+    if (flatFill.code === code && flatFill.promise) return flatFill.promise;
+    flatFill = { code: code, promise: fillFlats(code) };
+    return flatFill.promise;
+}
+async function fillFlats(code) {
+    const select = document.getElementById("flatSelect");
+    if (!code) { select.hidden = true; showFlatTextInput(); return; }
+    select.dataset.building = code;
+    const list = await fetchFlats(code);
     if (select.dataset.building !== code) return;  // the address changed meanwhile
-    const list = flatCache[code];
-    if (!list || !list.length) { delete flatCache[code]; select.hidden = true; showFlatTextInput(); return; }
+    if (!list || !list.length) { select.hidden = true; showFlatTextInput(); return; }
     select.innerHTML = '<option value="">Dzīvokļa numurs</option>';
     list.forEach(f => {
         const option = document.createElement("option");
@@ -499,7 +572,7 @@ function normalizePhone(raw) {
 }
 
 function collectLead() {
-    const address = addressInput.value.trim();
+    const address = baseAddress();
     const { city } = splitAddress(address);
     const phone = normalizePhone(document.getElementById("phone").value.trim());
     const name = document.getElementById("name").value.trim();
@@ -864,7 +937,7 @@ function showDone() {
     document.getElementById("doneAddressRow").hidden = false;
     document.getElementById("doneValueRow").hidden = false;
     document.getElementById("doneRestart").textContent = "Novērtēt citu īpašumu";
-    document.getElementById("doneAddress").textContent = withFlat(addressInput.value.trim().replace(/,\s*LV-\d{4}\s*$/i, ""));
+    document.getElementById("doneAddress").textContent = withFlat(baseAddress().replace(/,\s*LV-\d{4}\s*$/i, ""));
     document.getElementById("doneValue").textContent = valuation && valuation.estimated_min
         ? "~" + formatEur(valuation.estimated_value || (valuation.estimated_min + valuation.estimated_max) / 2) + " (" + formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max) + ")"
         : "Sagatavos speciālists";
@@ -903,6 +976,7 @@ function restartPacik() {
     consult.textContent = "Vēlos bezmaksas speciālista konsultāciju";
     addressInput.value = "";
     selectedBuildingCode = null;
+    pickedFlat = null;
     pacikState.flatCode = null;
     resetFlatField();
     resetEstimateView();

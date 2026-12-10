@@ -31,6 +31,19 @@ _FLAT_DASH = re.compile(r"\b(\d+(?:(?!k)[a-z])?)\s*-\s*\d+[a-z]?\b", re.IGNORECA
 _FLAT_WORD = re.compile(r",?\s*\b(?:dz|dzīv|dziv|dzīvoklis|dzivoklis|apt|flat)\b\.?\s*\d+[a-z]?\b", re.IGNORECASE)
 
 
+# The flat part the user typed, for flat suggestions: "Brīvības 40-13" -> "13", "40-" -> "", "40 dz." -> "".
+_FLAT_TYPED = re.compile(r"\d+(?:(?!k)[a-z])?\s*-\s*(\d*[a-z]?)\s*(?:,|$)"
+                         r"|\b(?:dz|dzīv|dziv|dzīvoklis|dzivoklis|apt|flat)\b\.?\s*(\d*[a-z]?)\s*(?:,|$)", re.IGNORECASE)
+
+
+def flat_part(query):
+    """The typed flat number ("" when only "40-" or "dz." so far), or None when no flat is typed."""
+    match = _FLAT_TYPED.search(query or "")
+    if not match:
+        return None
+    return (match.group(1) if match.group(1) is not None else match.group(2) or "").lower()
+
+
 def strip_flat(query):
     return re.sub(r"\s+", " ", _FLAT_WORD.sub(" ", _FLAT_DASH.sub(r"\1", query or ""))).strip(" ,")
 
