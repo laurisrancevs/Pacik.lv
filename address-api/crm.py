@@ -189,12 +189,22 @@ def is_consultation(submission):
     return submission.get("kind") == "consultation"
 
 
+def full_address(submission):
+    """Building address with the flat number in VZD style: "Brīvības iela 40 - 12, Rīga, LV-1050"."""
+    address = submission.get("address") or ""
+    flat = str(submission.get("flatNumber") or "").strip()
+    if not flat:
+        return address
+    street, sep, rest = address.partition(",")
+    return f"{street} - {flat}{sep}{rest}"
+
+
 def lead_title(submission, priority):
     prefix = f"[{priority}] " if priority else ""
     if is_consultation(submission):
         who = submission.get("name") or submission.get("phone") or ""
         return f"{prefix}PACIK.LV — Konsultācija, {who}"[:250]
-    return f"{prefix}PACIK.LV — {submission.get('propertyType', 'Īpašums')}, {submission.get('address', '')}"[:250]
+    return f"{prefix}PACIK.LV — {submission.get('propertyType', 'Īpašums')}, {full_address(submission)}"[:250]
 
 
 def _eur(value):
@@ -225,7 +235,7 @@ def summary_note(submission, valuation, submitted_at):
 def _property_rows(submission, valuation):
     rows = [
         ("Īpašuma tips", submission.get("propertyType")),
-        ("Adrese", submission.get("address")),
+        ("Adrese", full_address(submission)),
         ("Pilsēta / pagasts", submission.get("city") or "—"),
         ("Platība", f"{submission.get('area')} m²"),
     ]
@@ -337,7 +347,7 @@ def sync_submission(db, submission_id, value_fn, client=None, now=None):
         wants_call = priority in ("HOT", "WARM")
         if wants_call and not state.get("activity"):
             detail = ("Bezmaksas konsultācijas pieprasījums" if is_consultation(submission)
-                      else f"{submission.get('propertyType')}, {submission.get('address')}")
+                      else f"{submission.get('propertyType')}, {full_address(submission)}")
             client.add_activity(lead_id, person_id, f"PACIK.LV: sazvanīt klientu ({priority})", detail)
             state["activity"] = True
 

@@ -86,7 +86,7 @@ def _pick_flat(con, building_nr: str, area, floor):
 
 
 def profile(address_code: str | None, property_type: str, area=None, land_area=None, floor=None, rooms=None,
-            year_in_text: int | None = None, path: str | None = None) -> dict:
+            year_in_text: int | None = None, path: str | None = None, premise_nr: str | None = None) -> dict:
     """{'status': ok|no_match|unavailable, ...}: building, parcel, values, encumbrances, mismatches."""
     if not address_code:
         return {"status": "no_match", "message": "Adrese nav piesaistīta VZD adrešu reģistram."}
@@ -107,7 +107,13 @@ def profile(address_code: str | None, property_type: str, area=None, land_area=N
         parcel_nr = building["parcel"]
         out["building"]["values"] = _values(con, building["nr"])
     if property_type == "apartment" and building is not None:
-        flat, candidates = _pick_flat(con, building["nr"], area, floor)
+        flat = None
+        if premise_nr:  # the flat the user picked by number; must be in this building
+            flat = con.execute("SELECT * FROM premises WHERE nr=? AND building=?",
+                               (premise_nr, building["nr"])).fetchone()
+        candidates = 1
+        if flat is None:
+            flat, candidates = _pick_flat(con, building["nr"], area, floor)
         if flat is not None:
             out["match"] = "flat"
             out["flat"] = {k: flat[k] for k in ("nr", "name", "floor", "rooms", "area")}

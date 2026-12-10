@@ -145,8 +145,10 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <button id="pacikWizardClose" type="button" onclick="closePacikWizard()" aria-label="Aizvērt vērtēšanu">✕ Aizvērt</button>
 <div id="step2" role="group" aria-labelledby="step2Title"><div class="progress" aria-live="polite">1. solis no 3 · Īpašums</div><div class="progress-bar"><span style="width:33%"></span></div><h2 id="step2Title">Pastāsti nedaudz par īpašumu</h2><p>Adrese:</p><div id="selectedAddress" class="address-box"></div>
 <label class="sr-only" for="propertyType">Īpašuma tips</label><select id="propertyType"><option value="">Īpašuma tips</option><option value="Dzīvoklis">Dzīvoklis</option><option value="Privātmāja">Privātmāja</option><option value="Zeme">Zeme</option><option value="Komercīpašums">Komercīpašums</option><option value="Cits">Cits</option></select>
+<div id="flatField" hidden><label class="sr-only" for="flatSelect">Dzīvokļa numurs</label><select id="flatSelect" hidden><option value="">Dzīvokļa numurs</option></select>
+<label class="sr-only" for="flatNumber">Dzīvokļa numurs</label><input id="flatNumber" type="text" maxlength="20" autocomplete="off" placeholder="Dzīvokļa numurs (nav obligāti)" hidden></div>
 <label class="sr-only" for="area" id="areaLabel">Platība m²</label><input id="area" type="number" min="1" max="10000000" step="0.1" inputmode="decimal" placeholder="Platība m²">
-<p id="areaHint" class="hint-small" hidden></p>
+<p id="areaHint" class="hint-small" hidden></p><p id="flatAreaHint" class="hint-small" hidden>Platība no VZD kadastra. Ja tā atšķiras, vari to labot.</p>
 <div id="landAreaField" hidden><label class="sr-only" for="landArea">Zemes platība m²</label><input id="landArea" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="Zemes gabala platība m² (ja zināma)"></div>
 <div id="landTypeField" hidden><label class="sr-only" for="landType">Zemes veids</label><select id="landType"><option value="">Zemes veids</option><option value="building">Apbūves zeme</option><option value="agricultural">Lauksaimniecības zeme</option><option value="forest">Meža zeme</option><option value="other">Cita zeme</option></select></div>
 <div id="conditionField"><label class="sr-only" for="condition">Īpašuma stāvoklis</label><select id="condition"><option value="">Īpašuma stāvoklis</option><option value="Jauns / renovēts">Jauns / renovēts</option><option value="Labs">Labs</option><option value="Vidējs">Vidējs</option><option value="Nepieciešams remonts">Nepieciešams remonts</option></select></div>
@@ -209,6 +211,9 @@ const CONSENT_VERSION = "2026-12-06";
 const addressInput = document.getElementById("address");
 const addressSuggestions = document.getElementById("addressSuggestions");
 const pacikState = { submissionId: null, valuation: null, saleAnswered: false, consultationRequested: false };
+// VZD address code of the building picked from the suggestions; flat numbers are looked up by it.
+let selectedBuildingCode = null, lastAddressResults = [];
+const flatCache = {};
 
 // Only the answer to the latest keystroke may fill the list (a slower, older answer is ignored).
 let addressSearchSeq = 0, addressSearchTimer = null;
@@ -229,11 +234,13 @@ async function searchAddress(query, seq) {
         if (seq !== addressSearchSeq) return;
         addressSuggestions.innerHTML = "";
         const results = data.results || [];
+        lastAddressResults = results;
         results.forEach(item => {
             const div = document.createElement("div");
             div.textContent = item.address;
             div.onclick = function () {
                 addressInput.value = item.address;
+                selectedBuildingCode = item.object_code || null;
                 addressSuggestions.innerHTML = "";
             };
             addressSuggestions.appendChild(div);
@@ -290,6 +297,11 @@ function nextStep() {
     }
     addressError.hidden = true;
     addressSuggestions.innerHTML = "";
+    if (!selectedBuildingCode) {
+        const exact = lastAddressResults.find(item => item.address.toLowerCase() === address.toLowerCase());
+        selectedBuildingCode = exact ? exact.object_code || null : null;
+    }
+    resetFlatField();
     document.getElementById("selectedAddress").textContent = address;
     showStep("step2");
 }
@@ -350,7 +362,7 @@ function showConsultationDone(phone) {
     document.getElementById("doneTitle").focus({ preventScroll: true });
 }
 
-addressInput.addEventListener("input", () => { document.getElementById("addressError").hidden = true; });
+addressInput.addEventListener("input", () => { document.getElementById("addressError").hidden = true; selectedBuildingCode = null; });
 addressInput.addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); nextStep(); }
 });
@@ -371,12 +383,94 @@ function updatePropertyFields() {
     document.getElementById("landAreaField").hidden = !isHouse;
     document.getElementById("landTypeField").hidden = !isLand;
     document.getElementById("conditionField").hidden = isLand;
+    document.getElementById("flatField").hidden = type !== "Dzīvoklis";
+    if (type === "Dzīvoklis") loadFlats();
     const hint = document.getElementById("areaHint");
     hint.textContent = isHouse ? "Mājas platība — kopējā platība no zemesgrāmatas vai kadastra izziņas."
         : isLand && document.getElementById("landType").value === "forest" ? "Meža zemes vērtību būtiski ietekmē koksnes krāja, tāpēc tās aprēķins ir orientējošs." : "";
     hint.hidden = !hint.textContent;
 }
 document.getElementById("propertyType").addEventListener("change", updatePropertyFields);
+
+// Flat numbers from the VZD address register. If the list is unavailable, a free-text field is shown.
+function flatLabel(f) {
+    const parts = ["Nr. " + f.number];
+    if (f.area) parts.push(String(f.area).replace(".", ",") + " m²");
+    if (f.floor !== null && f.floor !== undefined) parts.push(f.floor > 0 ? f.floor + ". stāvs" : "pagrabstāvs");
+    return parts.join(" · ");
+}
+function resetFlatField() {
+    const select = document.getElementById("flatSelect");
+    select.innerHTML = '<option value="">Dzīvokļa numurs</option>';
+    select.hidden = true;
+    select.dataset.building = "";
+    const input = document.getElementById("flatNumber");
+    input.value = "";
+    input.hidden = true;
+    const area = document.getElementById("area");
+    if (area.dataset.auto === "1") { area.value = ""; area.dataset.auto = ""; }
+    document.getElementById("flatAreaHint").hidden = true;
+}
+function showFlatTextInput() {
+    document.getElementById("flatNumber").hidden = false;
+}
+async function loadFlats() {
+    const select = document.getElementById("flatSelect");
+    const code = selectedBuildingCode;
+    if (!code) { select.hidden = true; showFlatTextInput(); return; }
+    if (select.dataset.building === code) return;
+    select.dataset.building = code;
+    try {
+        if (!flatCache[code]) {
+            const response = await fetch(PACIK_API + "/flats?building=" + encodeURIComponent(code));
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            flatCache[code] = (await response.json()).flats || [];
+        }
+    } catch (error) {
+        console.error("Dzīvokļu saraksta kļūda:", error);
+        flatCache[code] = null;
+    }
+    if (select.dataset.building !== code) return;  // the address changed meanwhile
+    const list = flatCache[code];
+    if (!list || !list.length) { delete flatCache[code]; select.hidden = true; showFlatTextInput(); return; }
+    select.innerHTML = '<option value="">Dzīvokļa numurs</option>';
+    list.forEach(f => {
+        const option = document.createElement("option");
+        option.value = f.code;
+        option.textContent = flatLabel(f);
+        select.appendChild(option);
+    });
+    const other = document.createElement("option");
+    other.value = "other";
+    other.textContent = "Mana dzīvokļa nav sarakstā";
+    select.appendChild(other);
+    select.hidden = false;
+    document.getElementById("flatNumber").hidden = true;
+}
+function selectedFlat() {
+    const select = document.getElementById("flatSelect");
+    const list = flatCache[select.dataset.building] || [];
+    return select.hidden ? null : list.find(f => f.code === select.value) || null;
+}
+document.getElementById("flatSelect").addEventListener("change", function () {
+    const flat = selectedFlat();
+    document.getElementById("flatNumber").hidden = this.value !== "other";
+    const area = document.getElementById("area");
+    const hint = document.getElementById("flatAreaHint");
+    if (flat && flat.area && (!area.value || area.dataset.auto === "1")) {
+        area.value = flat.area;
+        area.dataset.auto = "1";
+        hint.hidden = false;
+    } else if (!flat && area.dataset.auto === "1") {
+        area.value = "";
+        area.dataset.auto = "";
+        hint.hidden = true;
+    }
+});
+document.getElementById("area").addEventListener("input", function () {
+    this.dataset.auto = "";
+    document.getElementById("flatAreaHint").hidden = true;
+});
 document.getElementById("landType").addEventListener("change", updatePropertyFields);
 
 function goToContacts() {
@@ -386,6 +480,8 @@ function goToContacts() {
     const isLand = propertyType === "Zeme";
     const landArea = document.getElementById("landArea").value;
     if (!propertyType) return showError("propertyError", "Lūdzu, izvēlies īpašuma tipu.");
+    const flatSelect = document.getElementById("flatSelect");
+    if (propertyType === "Dzīvoklis" && !flatSelect.hidden && !flatSelect.value) return showError("propertyError", "Lūdzu, izvēlies dzīvokļa numuru (vai „Mana dzīvokļa nav sarakstā”).");
     if (!(area > 0 && area <= (isLand ? 10000000 : 100000))) return showError("propertyError", "Lūdzu, ievadi platību kvadrātmetros.");
     if (propertyType === "Privātmāja" && landArea && !(Number(landArea) > 0 && Number(landArea) <= 10000000)) return showError("propertyError", "Lūdzu, pārbaudi zemes platību.");
     if (isLand && !document.getElementById("landType").value) return showError("propertyError", "Lūdzu, izvēlies zemes veidu.");
@@ -412,8 +508,13 @@ function collectLead() {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showError("contactError", "Lūdzu, pārbaudi e-pasta adresi."); return null; }
     if (!document.getElementById("privacyConsent").checked) { showError("contactError", "Lai sagatavotu vērtējumu, nepieciešama piekrišana datu apstrādei."); return null; }
     showError("contactError", "");
+    const isFlat = document.getElementById("propertyType").value === "Dzīvoklis";
+    const flat = isFlat ? selectedFlat() : null;
+    const typedFlat = document.getElementById("flatNumber").value.trim().slice(0, 20);
+    pacikState.flatCode = flat ? flat.code : null;
     return {
         address: address,
+        flatNumber: isFlat ? (flat ? flat.number : typedFlat || null) : null,
         city: city,
         propertyType: document.getElementById("propertyType").value,
         area: Number(document.getElementById("area").value),
@@ -461,6 +562,7 @@ async function submitForm() {
             "&city=" + encodeURIComponent(city) +
             "&property_type=" + encodeURIComponent(lead.propertyType) +
             (lead.landArea ? "&land_area=" + encodeURIComponent(lead.landArea) : "") +
+            (pacikState.flatCode ? "&flat_code=" + encodeURIComponent(pacikState.flatCode) : "") +
             (lead.propertyType === "Zeme" ? "&land_type=" + encodeURIComponent(document.getElementById("landType").value) : "");
         const valuationResponse = await fetch(valuationUrl);
         const valuation = await valuationResponse.json();
@@ -762,7 +864,7 @@ function showDone() {
     document.getElementById("doneAddressRow").hidden = false;
     document.getElementById("doneValueRow").hidden = false;
     document.getElementById("doneRestart").textContent = "Novērtēt citu īpašumu";
-    document.getElementById("doneAddress").textContent = addressInput.value.trim().replace(/,\s*LV-\d{4}\s*$/i, "");
+    document.getElementById("doneAddress").textContent = withFlat(addressInput.value.trim().replace(/,\s*LV-\d{4}\s*$/i, ""));
     document.getElementById("doneValue").textContent = valuation && valuation.estimated_min
         ? "~" + formatEur(valuation.estimated_value || (valuation.estimated_min + valuation.estimated_max) / 2) + " (" + formatEur(valuation.estimated_min) + " – " + formatEur(valuation.estimated_max) + ")"
         : "Sagatavos speciālists";
@@ -781,6 +883,14 @@ function showDone() {
     document.getElementById("doneTitle").focus({ preventScroll: true });
 }
 
+// "Brīvības iela 40, Rīga" + flat 12 -> "Brīvības iela 40 - 12, Rīga" (VZD style)
+function withFlat(address) {
+    const flat = document.getElementById("propertyType").value === "Dzīvoklis"
+        ? (selectedFlat() || {}).number || document.getElementById("flatNumber").value.trim() : "";
+    if (!flat) return address;
+    const i = address.indexOf(",");
+    return i < 0 ? address + " - " + flat : address.slice(0, i) + " - " + flat + address.slice(i);
+}
 function restartPacik() {
     Object.assign(pacikState, { submissionId: null, valuation: null, saleAnswered: false, saleAnswer: null, consultationRequested: false });
     ["area", "landArea", "name", "phone", "email", "propertyType", "condition", "landType"].forEach(id => { document.getElementById(id).value = ""; });
@@ -792,6 +902,9 @@ function restartPacik() {
     consult.disabled = false;
     consult.textContent = "Vēlos bezmaksas speciālista konsultāciju";
     addressInput.value = "";
+    selectedBuildingCode = null;
+    pacikState.flatCode = null;
+    resetFlatField();
     resetEstimateView();
     closePacikWizard();
     window.scrollTo({ top: 0, behavior: "smooth" });

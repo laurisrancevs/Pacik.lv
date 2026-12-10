@@ -9,6 +9,7 @@ COPY app.py .
 COPY cadastre_indexer.py .
 COPY property_models.py .
 COPY property_profile.py .
+COPY flats.py .
 COPY crm.py .
 COPY address_search.py .
 COPY market.py .

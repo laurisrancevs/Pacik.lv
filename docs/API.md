@@ -10,6 +10,7 @@ message.
 |---|---|---|
 | `GET /` | The website | — |
 | `GET /health`, `GET /api` | Status and loaded data counts | — |
+| `GET /flats?building=` | Flats of a building (`object_code` from /search) in register order → `{"available": true, "flats": [{"code", "number", "area", "floor", "premises"}]}`; `available: false` when `flats.db` is missing | 60/min |
 | `GET /search?q=` | Address autocomplete (min 3 characters) → `{"results": [{"address": ...}]}` | 120/min |
 | `GET /valuation` | Valuation (below) | 30/min |
 | `POST /api/v1/leads/{submissionId}/sync` | Push a stored lead to Pipedrive | 10/min |
@@ -26,6 +27,7 @@ Over the limit: 429 `rate_limited`, with `Retry-After`.
 | `property_type` | no | `Dzīvoklis` (default), `Privātmāja`, `Zeme` |
 | `land_area` | no | Houses: parcel area in m² |
 | `land_type` | for `Zeme` | `building`, `agricultural`, `forest`, `other` |
+| `flat_code` | no | Apartments: flat address code from `/flats`. Picks the flat's register facts (area, floor) for `property_profile` instead of matching by area; ignored when it is not a flat of this building. The estimate itself does not change |
 
 Every successful response includes these fields:
 - `estimated_value`, `estimated_min`, `estimated_max`;

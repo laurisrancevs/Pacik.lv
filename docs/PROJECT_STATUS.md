@@ -10,7 +10,7 @@ Last updated: 2026-12-06.
 | `pacik-lv` (nginx, static `index.html` from repo root) | `main` HEAD | 1 vCPU, 512 MiB |
 
 Firestore: the site uses database `pacik-eu` (europe-west1), whose rules release is `cloud.firestore/pacik-eu`
-(ruleset `f10ba063-8563-4633-bff2-7e31e16caa03`). The old US `(default)` database (release `cloud.firestore`) → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`
+(ruleset `231f696b-204c-4075-9790-1d0e9ad12145` since 2026-12-10, adds optional `flatNumber`; rollback `ecfb077d-92ff-4d8e-aee1-016aa1403a9e`). Release `cloud.firestore` (old US database) stays on the deny-all ruleset `f049cf74-b4db-42f8-883e-2f2227cda9d8`. Older history: The old US `(default)` database (release `cloud.firestore`) → ruleset `0c7987a5-9468-4801-9600-aab8f0232ffa`
 (2026-12-05 12:46 UTC; adds optional `landArea`, `landType`; rollback `643b3366-c053-4764-adac-37a73ee1f4dd`). The rules are kept in `firestore.rules`; they are deployed by API call, not by CI.
 
 Both Cloud Run services are rebuilt automatically by Cloud Build triggers on every push to `main`

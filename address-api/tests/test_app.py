@@ -220,3 +220,64 @@ def test_robots_and_sitemap_are_served(client):
     assert robots.status_code == 200 and "Sitemap: https://pacik.lv/sitemap.xml" in robots.text
     sitemap = client.get("/sitemap.xml")
     assert sitemap.status_code == 200 and "<loc>https://pacik.lv/privatums</loc>" in sitemap.text
+
+
+# --------------------------------------------------
+# FLAT NUMBERS (flats.db)
+# --------------------------------------------------
+
+def _flats_db(path):
+    """A tiny made-up flats.db in the real schema (TEST DATA, not real properties)."""
+    import sqlite3
+    import build_flats_db
+    con = sqlite3.connect(path)
+    con.executescript(build_flats_db.SCHEMA)
+    con.executemany("INSERT INTO flats VALUES (?,?,?,?,?,?,?,?,?)", [
+        ("900101", "900009", "2", "00002", "Test iela 1 - 2, Ogre", "74000999001001002", 61.5, 1, 4),
+        ("900100", "900009", "1", "00001", "Test iela 1 - 1, Ogre", "74000999001001001", 40.0, 1, 3),
+        ("900200", "900010", "1", "00001", "Test iela 3 - 1, Ogre", None, None, None, None),
+    ])
+    con.commit()
+    con.close()
+    return str(path)
+
+
+def test_flats_endpoint_lists_flats_in_order(client, monkeypatch, tmp_path):
+    import flats
+    monkeypatch.setattr(flats, "DB_PATH", _flats_db(tmp_path / "f.db"))
+    body = client.get("/flats", params={"building": "900009"}).json()
+    assert body["available"] is True
+    assert [f["number"] for f in body["flats"]] == ["1", "2"]
+    assert body["flats"][1] == {"code": "900101", "number": "2", "area": 61.5, "floor": 1, "premises": 4}
+    assert client.get("/flats", params={"building": "123456"}).json()["flats"] == []
+    assert client.get("/flats", params={"building": "12ab56"}).status_code == 422
+
+
+def test_flats_endpoint_without_data_file(client, monkeypatch, tmp_path):
+    import flats
+    monkeypatch.setattr(flats, "DB_PATH", str(tmp_path / "missing.db"))
+    body = client.get("/flats", params={"building": "900009"}).json()
+    assert body == {"building": "900009", "available": False, "flats": []}
+
+
+def test_picked_flat_is_used_for_register_facts(monkeypatch, tmp_path):
+    import flats
+    import property_profile
+    monkeypatch.setattr(flats, "DB_PATH", _flats_db(tmp_path / "f.db"))
+    db = _profile_db(tmp_path / "c.db")
+    import sqlite3
+    con = sqlite3.connect(db)
+    # Two flats with the same area: an area match alone cannot tell them apart.
+    con.executemany("INSERT INTO premises VALUES (?,?,?,?,?,?,?)", [
+        ("74000999001001001", "74000999001001", "900100", "Dzīvoklis", 1, 3, 61.0),
+        ("74000999001001002", "74000999001001", "900101", "Dzīvoklis", 2, 4, 61.5)])
+    con.commit()
+    con.close()
+    monkeypatch.setattr(property_profile, "DB_PATH", db)
+    assert pacik.public_profile("900009", "apartment", 61).get("flat") is None  # ambiguous by area
+    premise = pacik.flat_premise("900101", "900009")
+    assert premise == "74000999001001002"
+    prof = pacik.public_profile("900009", "apartment", 61, premise_nr=premise)
+    assert prof["flat"] == {"area": 61.5, "floor": 2, "rooms": 4}
+    assert pacik.flat_premise("900200", "900009") is None  # a flat of another building is ignored
+    assert pacik.flat_premise(None, "900009") is None

@@ -21,6 +21,7 @@ import market
 import retention
 import property_models
 import property_profile
+import flats
 
 
 # --------------------------------------------------
@@ -405,7 +406,7 @@ DEBUG_PATHS = {
 
 # Per-instance sliding window per client IP. Not a global limit across Cloud
 # Run instances, but enough to stop a single client from hammering the API.
-RATE_LIMITS = {"/search": (120, 60.0), "/valuation": (30, 60.0), "/api/v1/leads": (10, 60.0)}
+RATE_LIMITS = {"/search": (120, 60.0), "/flats": (60, 60.0), "/valuation": (30, 60.0), "/api/v1/leads": (10, 60.0)}
 _rate_buckets = {}
 
 
@@ -537,14 +538,28 @@ def short_restriction(name: str) -> str:
     return name[:1].upper() + name[1:90]
 
 
-def public_profile(varis_code, kind: str, area=None, land_area=None) -> dict | None:
+def flat_premise(flat_code, building_code):
+    """Cadastre premise group nr of the flat the user picked, only if it belongs to this building."""
+    if not flat_code:
+        return None
+    try:
+        f = flats.flat(flat_code)
+    except Exception:
+        logger.exception("flat lookup failed")
+        return None
+    if not f or (building_code and f["building"] != str(building_code)):
+        return None
+    return f.get("premise")
+
+
+def public_profile(varis_code, kind: str, area=None, land_area=None, premise_nr=None) -> dict | None:
     """Building / flat / land facts from VZD cadastre for the result page, or None.
 
     Only register facts are shown; cadastral value is labelled as not a market value.
     Never raises: the valuation must not fail because of this block.
     """
     try:
-        p = property_profile.profile(varis_code, kind, area=area, land_area=land_area)
+        p = property_profile.profile(varis_code, kind, area=area, land_area=land_area, premise_nr=premise_nr)
     except Exception:
         logger.exception("property profile failed")
         return None
@@ -699,6 +714,20 @@ def search_address(
         "query": q,
         "results": address_index.search(q[:200])
     }
+
+
+@app.get("/flats")
+def list_flats(building: str = Query(min_length=6, max_length=12, pattern=r"^\d+$")):
+    """Flat numbers of one building (`object_code` from /search), with register area and floor."""
+    try:
+        items = flats.flats_in_building(building)
+    except Exception:
+        logger.exception("flat lookup failed")
+        items = None
+    if items is None:
+        return JSONResponse({"building": building, "available": False, "flats": []})
+    return JSONResponse({"building": building, "available": True, "flats": items},
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 # --------------------------------------------------
@@ -1058,6 +1087,7 @@ def valuation(
     property_type: str = Query(default="Dzīvoklis"),
     land_area: float | None = Query(default=None, gt=0, le=10_000_000),
     land_type: str | None = Query(default=None, max_length=20),
+    flat_code: str | None = Query(default=None, max_length=12, pattern=r"^\d+$"),
 ):
     kind = property_type.casefold().strip()
     if kind in HOUSE_TYPES or kind in LAND_TYPES:
@@ -2016,7 +2046,8 @@ def valuation(
         "comparables": comparable[:10],
         "market": market_context(*target_latlon, comparable[:10], apartment_sales_geo, show_address=True),
     }
-    response["property_profile"] = public_profile(target_varis_code, "apartment", area)
+    response["property_profile"] = public_profile(target_varis_code, "apartment", area,
+                                                  premise_nr=flat_premise(flat_code, target_varis_code))
     return response
 @app.get("/address-coordinate-debug")
 def address_coordinate_debug(

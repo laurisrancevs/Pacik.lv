@@ -12,6 +12,7 @@ Last checked: 2026-12-06.
 | `transactions/tg_darijumi_01012016-31102026.csv` + `tg_koordinatas_…` | Apartment deals and coordinates | apartments (history), backtest |
 | `transactions/zvb_darijumi_01012016-31102026.csv` + `zvb_koordinatas_…` | Deals of land with buildings (one row per building) | houses |
 | `transactions/zv_darijumi_01012016-31102016 (1).csv` + `zv_vertibu_zonas_un_koordinatas_…` | Land-only deals | land |
+| `flats.db` | Flat (premise group) addresses per building: 869,441 existing flats from `aw_dziv.csv` (address register, dataset `varis-atvertie-dati`, "Telpu grupu adreses"; `VKUR_CD` = building code), 97% linked by `PremiseGroupVARISCode` to `cadastre/premisegroup.zip` for register area, floor and premise count. Built by `address-api/build_flats_db.py`; read through the bucket mount | flat-number picker, flat facts on the result page |
 | `building.zip`, `cadastre/*.zip` | NĪVKIS XML; streamed by `cadastre_indexer.py` into `cadastre/cadastre.db` | building/cadastre lookups |
 
 Coordinates: in `aw_eka`, `KOORD_X` is the northing; in the tg/zvb files `KoordX` is the easting.
@@ -39,6 +40,9 @@ rows, house deals 354,044, land deals 206,386 before filtering). The old NĪTIS 
 a fallback if the manifest's apartment file cannot be read; VZD stops it at the end of 2026.
 
 **Manual:**
+1. Flat addresses: download `aw_dziv.csv` from the same dataset and run
+   `python address-api/build_flats_db.py --dziv aw_dziv.csv --premises premisegroup.zip --out flats.db`,
+   then upload `flats.db` (the script refuses to write fewer than 100,000 flats).
 1. Address register `aw_eka.csv` and `building.zip`: download from data.gov.lv, upload under the same
    names; for `building.zip` run
    `python address-api/build_buildings_db.py --zip building.zip --out buildings.db --compare <old>`

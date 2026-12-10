@@ -272,3 +272,11 @@ def test_short_consultation_form_creates_warm_lead_with_call(db):
     again = FakePipedrive()
     crm.sync_submission(db, "sub1234567890", lambda s: None, client=again, now=NOW + timedelta(minutes=5))
     assert again.paths("POST") == [] and again.paths("PATCH") == []
+
+
+def test_full_address_adds_flat_number():
+    assert crm.full_address({"address": "Brīvības iela 40, Rīga, LV-1050", "flatNumber": "12"}) == \
+        "Brīvības iela 40 - 12, Rīga, LV-1050"
+    assert crm.full_address({"address": "Brīvības iela 40, Rīga, LV-1050", "flatNumber": None}) == \
+        "Brīvības iela 40, Rīga, LV-1050"
+    assert crm.full_address({"address": "Meža iela 5", "flatNumber": "3A"}) == "Meža iela 5 - 3A"

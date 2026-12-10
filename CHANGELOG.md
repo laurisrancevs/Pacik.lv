@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-10
+- Flat numbers: after an apartment address is picked, the form lists the building's flats from the VZD address register (number, register area, floor) with a "Mana dzīvokļa nav sarakstā" option; a picked flat fills in the area (editable), and the result page shows that flat's register facts. Without a list, a free-text flat number field. The flat number is stored as `flatNumber` and shown in the Pipedrive lead address ("Brīvības iela 40 - 12, Rīga"). New `GET /flats`, `flat_code` on `/valuation`, `flats.db` built by `build_flats_db.py`. Firestore rules allow the optional `flatNumber`.
+
 ## 2026-12-09
 - Cloud Scheduler `pacik-site-warmup` pings `/health` every 5 minutes so the first visitor after a quiet period does not wait for a cold start.
 - Address autocomplete: a town typed after an address that does not exist there ("Meža iela 3, Ādaži") still lifts that town's addresses (Garciems, Ādažu nov.) above Rīga.
