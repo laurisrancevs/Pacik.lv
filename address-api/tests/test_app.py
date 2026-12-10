@@ -281,3 +281,26 @@ def test_picked_flat_is_used_for_register_facts(monkeypatch, tmp_path):
     assert prof["flat"] == {"area": 61.5, "floor": 2, "rooms": 4}
     assert pacik.flat_premise("900200", "900009") is None  # a flat of another building is ignored
     assert pacik.flat_premise(None, "900009") is None
+
+
+def test_picked_flat_in_second_building_at_same_address(monkeypatch, tmp_path):
+    import sqlite3
+    import property_profile
+    db = _profile_db(tmp_path / "c.db")
+    con = sqlite3.connect(db)
+    # A larger living building at the same address would be picked by default (TEST DATA).
+    con.execute("INSERT INTO buildings VALUES ('74000999001002','900009','74000999001','Dzīvojamā ēka',"
+                "'Triju vai vairāku dzīvokļu mājas',900.0,5,1938,'Ķieģeļu mūris','V2',20)")
+    con.execute("INSERT INTO buildings VALUES ('74000888001001','800008','74000888001','Dzīvojamā ēka',"
+                "'Triju vai vairāku dzīvokļu mājas',500.0,5,1960,'x','V2',10)")
+    con.executemany("INSERT INTO premises VALUES (?,?,?,?,?,?,?)", [
+        ("74000999001001005", "74000999001001", "900105", "Dzīvoklis", 2, 3, 70.0),
+        ("74000888001001001", "74000888001001", "800101", "Dzīvoklis", 1, 2, 70.0)])
+    con.commit()
+    con.close()
+    monkeypatch.setattr(property_profile, "DB_PATH", db)
+    p = property_profile.profile("900009", "apartment", area=70, premise_nr="74000999001001005")
+    assert p["building"]["nr"] == "74000999001001" and p["flat"]["nr"] == "74000999001001005"
+    # A premise of a building at another address is ignored (falls back to the default building).
+    p = property_profile.profile("900009", "apartment", area=70, premise_nr="74000888001001001")
+    assert p["building"]["nr"] == "74000999001002" and "flat" not in p

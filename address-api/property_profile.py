@@ -94,7 +94,16 @@ def profile(address_code: str | None, property_type: str, area=None, land_area=N
         return {"status": "unavailable", "message": "Kadastra datu fails nav pieejams."}
     con = _con(path)
     meta = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM meta")}
-    building = _pick_building(con, address_code, property_type)
+    picked = None
+    if premise_nr and property_type == "apartment":
+        # The flat the user picked by number. It may sit in another building at the same address
+        # (Rīga blocks often have several), so that building is used; never one at another address.
+        picked = con.execute("SELECT * FROM premises WHERE nr=?", (premise_nr,)).fetchone()
+        home = con.execute("SELECT * FROM buildings WHERE nr=? AND varis=?",
+                           (picked["building"], str(address_code))).fetchone() if picked is not None else None
+        if home is None:
+            picked = None
+    building = home if picked is not None else _pick_building(con, address_code, property_type)
     if building is None and property_type != "land":
         return {"status": "no_match", "message": "VZD kadastrā nav ēkas ar šo adreses kodu.",
                 "address_code": address_code}
@@ -107,13 +116,7 @@ def profile(address_code: str | None, property_type: str, area=None, land_area=N
         parcel_nr = building["parcel"]
         out["building"]["values"] = _values(con, building["nr"])
     if property_type == "apartment" and building is not None:
-        flat = None
-        if premise_nr:  # the flat the user picked by number; must be in this building
-            flat = con.execute("SELECT * FROM premises WHERE nr=? AND building=?",
-                               (premise_nr, building["nr"])).fetchone()
-        candidates = 1
-        if flat is None:
-            flat, candidates = _pick_flat(con, building["nr"], area, floor)
+        flat, candidates = (picked, 1) if picked is not None else _pick_flat(con, building["nr"], area, floor)
         if flat is not None:
             out["match"] = "flat"
             out["flat"] = {k: flat[k] for k in ("nr", "name", "floor", "rooms", "area")}
