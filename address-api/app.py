@@ -481,13 +481,14 @@ ROBOTS_TXT = """User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /search
+Disallow: /flats
 Disallow: /valuation
 Sitemap: https://pacik.lv/sitemap.xml
 """
 
 SITEMAP_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://pacik.lv/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://pacik.lv/</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
   <url><loc>https://pacik.lv/privatums</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 </urlset>
 """
