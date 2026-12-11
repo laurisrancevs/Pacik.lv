@@ -1,7 +1,13 @@
 # Google Ads — first test campaign (draft, not live)
 
-Status 2026-12-11: draft only. Nothing is created or paid. The owner creates the Google Ads account and adds the
-payment card himself; the campaign goes live only after his explicit "yes".
+Status 2026-12-11: created in Google Ads account 963-025-1119 as campaign 24615370524
+"PACIK.LV Meklēšana — vērtējums (tests)", status **Paused**, start date 2027-03-01 (a safety lock; change it when
+going live). It goes live only after the owner's explicit "yes".
+
+As built (differences from the plan below): one ad group ("Reklāmu kopa 1") holding all 20 keywords instead of four;
+AI Max off; ad schedule still "all day" (07–23 not set); the +20% Rīga bid adjustment not set; display path
+`pacik.lv/vertejums`; 27 campaign-level negative keywords (the list below plus inflected forms). Billing → Promotions
+showed no promotion on 2026-12-11.
 
 ## Settings
 
