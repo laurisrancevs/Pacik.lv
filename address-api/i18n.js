@@ -48,7 +48,7 @@
         "E-pasts (pēc izvēles)": ["E-mail (по желанию)", "Email (optional)"],
         "Kontaktus izmantojam, lai saglabātu tavu vērtējumu. Zvanīsim tikai tad, ja piesakīsi konsultāciju vai nākamajā solī norādīsi, ka apsver pārdošanu. Jaunumus sūtīsim tikai ar atsevišķu piekrišanu.": ["Контакты нужны, чтобы сохранить вашу оценку. Позвоним, только если вы запишетесь на консультацию или на следующем шаге укажете, что думаете о продаже. Новости отправим только с отдельного согласия.", "We use your details to save your valuation. We'll call only if you book a consultation or say on the next step that you're considering selling. News only with separate consent."],
         "Saņemt bezmaksas vērtējumu": ["Получить бесплатную оценку", "Get my free valuation"],
-        "PACIK.LV izveidotājs un nekustamo īpašumu aģents": ["Создатель PACIK.LV и агент по недвижимости", "PACIK.LV creator and real estate agent"],
+        "Nekustamo īpašumu aģents": ["Агент по недвижимости", "Real estate agent"],
         "Izveidoju PACIK.LV, lai īpašnieki varētu pieņemt pārdomātus lēmumus par sava īpašuma pārdošanu, balstoties uz reāliem tirgus datiem.": ["Я создал PACIK.LV, чтобы владельцы могли принимать взвешенные решения о продаже своей недвижимости на основе реальных рыночных данных.", "I built PACIK.LV so owners can make informed decisions about selling their property, based on real market data."],
         "Lūdzu, ievadi savu vārdu.": ["Пожалуйста, введите ваше имя.", "Please enter your name."],
         "4. solis no 4 · Vērtējums": ["Шаг 4 из 4 · Оценка", "Step 4 of 4 · Valuation"],
