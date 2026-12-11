@@ -8,7 +8,7 @@ After every import / page read the agent looks for:
   not sent at all; UNKNOWN sellers only after the company check, with a warning.
   Owner's bar (2026-12-09): price >= 100 000 EUR and Lead Score >= 35 for every property type.
   Owner (2026-12-11): asking price at most 10 % above the agent's valuation (any amount below is fine);
-  adverts without a valuation are not sent.
+  adverts without a valuation are sent with a "nav PACIK vērtējuma" mark (owner, same day).
 - **fix**: an advert announced as owner/unknown that later turned out to be an agency's
   gets a short silent correction under the first message.
 - **enriched** (stage 2): the same advert after its page, photos and text were analysed;
@@ -113,8 +113,8 @@ def wanted(c: dict | None) -> bool:
     if agency_suspect(c):
         return False
     gap = c.get("price_vs_value")  # price / valuation - 1; None when there is no valuation
-    if gap is None or gap > MAX_OVER_VALUE:
-        return False
+    if gap is not None and gap > MAX_OVER_VALUE:
+        return False  # no valuation: sent, marked "nav PACIK vērtējuma" (owner, 2026-12-11)
     return (c.get("price") or 0) >= MIN_PRICE and (c.get("score") or 0) >= MIN_SCORE
 
 
@@ -237,6 +237,8 @@ def _facts(c: dict) -> list[str]:
         money += f" · PACIK: ~{_eur(valuation['estimated_value'])}"
         if c.get("price_vs_value") is not None:
             money += f" ({c['price_vs_value']:+.0%})"
+    elif c.get("source") != "pacik_submissions":
+        money += " · ⚠️ nav PACIK vērtējuma"
     return [size, money]
 
 

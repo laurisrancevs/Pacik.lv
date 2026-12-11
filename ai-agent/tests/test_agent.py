@@ -1589,9 +1589,11 @@ def test_owner_flat_rules_floor_series_era_and_telegram_bar(svc):
     assert "pirmskara" in card["segment_label"]
     # Telegram bar (owner, 2026-12-09): >= 100 000 EUR, Lead Score >= 35, no brokerages, all types
     flat = {"property_type": "apartment", "price": 100_000, "score": 35, "price_vs_value": 0.0}
-    # price vs our valuation (owner, 2026-12-11): at most +10 %, anything below passes, no valuation = no alert
+    # price vs our valuation (owner, 2026-12-11): at most +10 %, anything below passes, no valuation = sent, marked
     assert alerts.wanted(flat | {"price_vs_value": 0.10}) and alerts.wanted(flat | {"price_vs_value": -0.35})
-    assert not alerts.wanted(flat | {"price_vs_value": 0.1001}) and not alerts.wanted(flat | {"price_vs_value": None})
+    assert not alerts.wanted(flat | {"price_vs_value": 0.1001}) and alerts.wanted(flat | {"price_vs_value": None})
+    assert "nav PACIK vērtējuma" in alerts._facts(flat | {"price_vs_value": None, "valuation": None})[1]
+    assert "nav PACIK" not in alerts._facts(flat | {"valuation": {"status": "ok", "estimated_value": 100_000}})[1]
     assert alerts.wanted(flat) and alerts.wanted(flat | {"property_type": "house"})
     assert not alerts.wanted(flat | {"price": 99_999}) and not alerts.wanted(flat | {"score": 34})
     assert not alerts.wanted({"property_type": "house", "price": 50_000, "score": 60})  # houses too now

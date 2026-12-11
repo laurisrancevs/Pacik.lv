@@ -349,5 +349,5 @@ Tests: 101 passed. Revision `pacik-ai-agent-00033-wtn`.
 5. Manual property entry form in the dashboard.
 
 ## 2026-12-11 — Telegram: price vs valuation
-- Owner: only adverts priced at most 10 % above the agent's valuation go to Telegram; anything below passes. Adverts without a valuation (address not found, not valued) are not sent. Applies to new, enriched, HOT and price-drop alerts (`alerts.wanted`, `MAX_OVER_VALUE`). On the last 2 days of real alerts: 37 would have passed the old bar, 8 pass now (12 of the 29 dropped had no valuation, mostly houses).
+- Owner: only adverts priced at most 10 % above the agent's valuation go to Telegram; anything below passes. Adverts without a valuation (address not found, not valued) are sent with a "⚠️ nav PACIK vērtējuma" mark (owner's answer the same day; revision 00035+). Applies to new, enriched, HOT and price-drop alerts (`alerts.wanted`, `MAX_OVER_VALUE`). On the last 2 days of real alerts: 37 would have passed the old bar, 8 pass now (12 of the 29 dropped had no valuation, mostly houses).
 - Deployed revision `pacik-ai-agent-00034-ccj`; Telegram poll 200, no errors. Tests: 101 passed.
