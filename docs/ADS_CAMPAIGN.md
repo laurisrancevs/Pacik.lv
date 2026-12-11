@@ -1,8 +1,9 @@
-# Google Ads — first test campaign (draft, not live)
+# Google Ads — first test campaign (live since 2026-12-11)
 
-Status 2026-12-11: created in Google Ads account 963-025-1119 as campaign 24615370524
-"PACIK.LV Meklēšana — vērtējums (tests)", status **Paused**, start date 2027-03-01 (a safety lock; change it when
-going live). It goes live only after the owner's explicit "yes".
+Status 2026-12-11: campaign 24615370524 "PACIK.LV Meklēšana — vērtējums (tests)" in Google Ads account
+963-025-1119. Created paused; **enabled on 2026-12-11 after the owner's "jā, ieslēdz"**, start date moved to
+2026-12-11. Right after enabling, status was "Gaida" with the ad "Tiek pārskatīts" (Google ad review). Review the
+results after 3 weeks (see the end of this file).
 
 As built (differences from the plan below): one ad group ("Reklāmu kopa 1") holding all 20 keywords instead of four;
 AI Max off; ad schedule still "all day" (07–23 not set); the +20% Rīga bid adjustment not set; display path
