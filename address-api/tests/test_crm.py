@@ -157,7 +157,7 @@ def test_first_sync_creates_person_lead_and_note(db):
     pd = FakePipedrive()
     assert sync(db, pd) == {"status": "synced", "priority": None}
     lead = next(body for m, p, body in pd.calls if p == "/v1/leads")
-    assert lead["title"] == "PACIK.LV — Privātmāja, Liepu iela 3, Valmiera, LV-4201"
+    assert lead["title"] == "[NEKLASIFICĒTS] PACIK.LV — Privātmāja, Liepu iela 3, Valmiera, LV-4201"
     assert lead["person_id"] == 501 and lead["value"] == {"amount": 128000, "currency": "EUR"}
     note = next(body for m, p, body in pd.calls if p == "/v1/notes")
     assert note["lead_id"] == "lead-uuid-1"

@@ -202,7 +202,8 @@ def full_address(submission):
 
 
 def lead_title(submission, priority):
-    prefix = f"[{priority}] " if priority else ""
+    # No sale answer yet (and no consultation request): marked unclassified, owner's request 2026-12-11.
+    prefix = f"[{priority}] " if priority else "[NEKLASIFICĒTS] "
     if is_consultation(submission):
         who = submission.get("name") or submission.get("phone") or ""
         return f"{prefix}PACIK.LV — Konsultācija, {who}"[:250]
@@ -259,6 +260,9 @@ def attribution_rows(submission):
     for key in ("gclid", "gbraid", "wbraid"):
         if a.get(key):
             rows.append((f"Google klikšķa ID ({key})", a[key]))
+    variant = submission.get("flowVariant")
+    if variant in ("A", "B"):
+        rows.append(("Vērtēšanas versija (A/B)", variant + (" — kontakti pirms cenas" if variant == "A" else " — cenas diapazons pirms kontaktiem")))
     return rows
 
 

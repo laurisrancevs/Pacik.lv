@@ -41,6 +41,11 @@ service cloud.firestore {
         && optionalString(data.attribution, 'referrer', 1, 100));
     }
 
+    // Valuation-flow A/B test version shown to the visitor (owner's request 2026-12-11).
+    function validVariant(data) {
+      return !('flowVariant' in data) || data.flowVariant in ['A', 'B'];
+    }
+
     // Contact + property step. The sale question is answered later, as a leadEvents document.
     // Payloads from the previous single-step form (with sellingTime, without consent fields)
     // stay valid so pages cached before a deploy keep working.
@@ -48,9 +53,10 @@ service cloud.firestore {
     function isConsultation(data) {
       return data.keys().hasOnly([
           'kind', 'name', 'phone', 'email', 'createdAt', 'source',
-          'privacyConsent', 'marketingConsent', 'consentVersion', 'attribution'
+          'privacyConsent', 'marketingConsent', 'consentVersion', 'attribution', 'flowVariant'
         ])
         && validAttribution(data)
+        && validVariant(data)
         && data.keys().hasAll(['kind', 'phone', 'privacyConsent', 'createdAt', 'source'])
         && data.kind == 'consultation'
         && data.phone is string
@@ -71,9 +77,10 @@ service cloud.firestore {
           'address', 'propertyType', 'area', 'condition', 'phone', 'sellingTime',
           'createdAt', 'source', 'name', 'email', 'city',
           'privacyConsent', 'marketingConsent', 'consentVersion', 'landArea', 'landType',
-          'flatNumber', 'attribution'
+          'flatNumber', 'attribution', 'flowVariant'
         ])
         && validAttribution(request.resource.data)
+        && validVariant(request.resource.data)
         && request.resource.data.keys().hasAll([
           'address', 'propertyType', 'area', 'condition', 'phone', 'createdAt', 'source'
         ])

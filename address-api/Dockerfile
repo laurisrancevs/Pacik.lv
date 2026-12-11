@@ -23,6 +23,7 @@ COPY index.html ./index.html
 COPY ["Riga at Blue Hour_ Bridges and Spires.png", "./pacik-riga-hero.png"]
 COPY pacik-riga-hero.webp ./pacik-riga-hero.webp
 COPY pacik-share.jpg ./pacik-share.jpg
+COPY lauris.webp ./lauris.webp
 COPY privatums.html ./privatums.html
 COPY consent.js ./consent.js
 COPY i18n.js ./i18n.js

@@ -9,7 +9,7 @@
     var ADS_LEAD_LABEL = "HCTFCNe-68kdEK_IzbJF"; // "PACIK.LV pieteikums (vērtējums)" — secondary since 2026-12-11
     // Primary conversion: the visitor answered that they plan to sell (3–6 months or soon).
     var ADS_QUALIFIED_LABEL = "v6bTCPLa_skdEK_IzbJF"; // "PACIK.LV kvalificēts pārdevējs (silts/karsts)"
-    var QUALIFIED_VALUE = { lead_warm: 50, lead_hot: 100 };  // EUR, relative weights for bidding
+    var QUALIFIED_VALUE = { warm_lead: 50, hot_lead: 100, lead_warm: 50, lead_hot: 100 };  // EUR, relative weights for bidding
     var KEY = "pacik_consent_v1";
     var loaded = false;
 
@@ -92,7 +92,7 @@
     window.pacikTrack = function (name, params) {
         if (!loaded || typeof window.gtag !== "function") return;
         gtag("event", name, params || {});
-        if (name === "generate_lead" && ADS_ID && ADS_LEAD_LABEL) {
+        if ((name === "lead_submitted" || name === "generate_lead") && ADS_ID && ADS_LEAD_LABEL) {
             gtag("event", "conversion", { send_to: ADS_ID + "/" + ADS_LEAD_LABEL });
         }
         if (QUALIFIED_VALUE[name] && ADS_ID && ADS_QUALIFIED_LABEL) {

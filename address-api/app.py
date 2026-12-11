@@ -567,6 +567,22 @@ def pacik_share_image():
     # 1200x630 link preview for Facebook, WhatsApp and others.
     return FileResponse("/app/pacik-share.jpg", media_type="image/jpeg", headers=STATIC_CACHE_HEADERS)
 
+@app.get("/lauris.webp", include_in_schema=False)
+def owner_photo():
+    # The owner's photo on the contact and result steps (his own picture, 2026-12-11).
+    return FileResponse("/app/lauris.webp", media_type="image/webp", headers=STATIC_CACHE_HEADERS)
+
+
+# Valuation-flow A/B test (owner's request 2026-12-11). FLOW_VARIANT on the Cloud Run service:
+# "A" = contacts before any price, "B" = rough price range before contacts, "split" = half and half.
+# The page picks a variant per visit (kept in memory only, no cookie) and stores it with the lead.
+@app.get("/api/v1/flow", include_in_schema=False)
+def flow_config():
+    mode = (os.environ.get("FLOW_VARIANT") or "A").strip().lower()
+    mode = {"a": "A", "b": "B", "split": "split", "50": "split"}.get(mode, "A")
+    return JSONResponse({"mode": mode}, headers={"Cache-Control": "public, max-age=300"})
+
+
 # --------------------------------------------------
 # HOME
 # --------------------------------------------------

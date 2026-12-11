@@ -119,6 +119,47 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 @media(max-width:520px){.trust{padding:0 18px}.trust-item{padding:16px 10px}.trust-item strong{font-size:22px}.success .estimate .estimate-value{font-size:38px}.market-map{height:220px}}
 @media (prefers-reduced-motion: reduce){.done-check{animation:none}.done-check svg{animation:none;stroke-dashoffset:0}}.address-error{background:#fff1f1;color:#8a1c1c;border-radius:10px;padding:10px 14px;font-size:14px;margin:12px 0 0;max-width:720px}
 .hint-small{font-size:13px;color:#5b6b73;margin:0 0 12px;line-height:1.4}
+
+/* Valuation flow v2 (2026-12-11): step 1 card in the hero, ready card + contacts, sale cards, owner card */
+.start-card{max-width:720px;background:rgba(7,27,44,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:20px;box-shadow:0 18px 45px rgba(0,0,0,.25)}
+.start-progress{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:800;color:#bfeee6;margin-bottom:14px}.start-progress i{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.start-progress b{display:block;height:100%;background:var(--teal)}
+.start-card .searchbar{max-width:none;padding:4px 8px 4px 14px;align-items:center;box-shadow:none}.start-card .searchbar .pin{width:22px;height:22px;flex:0 0 auto;fill:none;stroke:var(--teal2);stroke-width:2}.start-card .searchbar input{padding:15px 10px;font-size:16px}
+.start-card #addressSuggestions{right:8px;top:62px}
+.type-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.type-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;border-radius:14px;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-weight:800;font-size:15px;cursor:pointer;transition:background .15s,border-color .15s}
+.type-card svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.type-card:hover{background:rgba(255,255,255,.15)}.type-card[aria-checked="true"]{background:#fff;color:var(--navy);border-color:var(--teal)}.type-card[aria-checked="true"] svg{stroke:var(--teal2)}
+.type-card:focus-visible,.chip:focus-visible,.sale-card:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.start-btn{width:100%;margin-top:12px;border:0;border-radius:12px;padding:17px;background:linear-gradient(135deg,var(--teal2),#37c9b8);color:#fff;font-weight:800;font-size:17px;cursor:pointer}
+.start-trust{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;padding:0;font-size:13px;color:#d6efe9}.start-trust li:before{content:"✓ ";color:var(--teal);font-weight:800}
+.field-title{margin:14px 0 0;font-size:14px;font-weight:700;color:var(--ink)!important}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form-shell .chip{margin-top:8px;padding:13px 10px;background:#fff;color:var(--ink);border:1.5px solid #d9e2e1;font-weight:700}.form-shell .chip[aria-checked="true"]{border-color:var(--teal2);background:#effbf8;color:var(--navy)}
+.ready-head{display:flex;align-items:center;gap:12px;margin:4px 0 14px}.ready-head h2{margin:0!important;font-size:24px}
+.ready-icon{flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:#e3eeec;display:grid;place-items:center}.ready-icon svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.ready-icon.ok{background:var(--teal2)}.ready-icon.ok svg{opacity:1}.ready-icon.warn{background:#e9a23b}
+.ready-card{background:var(--navy);color:#fff;border-radius:16px;padding:18px 20px}
+.ready-list{list-style:none;margin:0;padding:0}.ready-list li{position:relative;padding:5px 0 5px 28px;font-size:16px;color:#9fb3bf}
+.ready-list li:before{content:"";position:absolute;left:2px;top:9px;width:14px;height:14px;border-radius:50%;border:2px solid #456275;border-top-color:var(--teal);animation:pacikspin .9s linear infinite}
+.ready-list li.ok{color:#fff}.ready-list li.ok:before{content:"✓";border:0;animation:none;color:var(--teal);font-weight:900;top:4px;width:auto;height:auto}
+.ready-list li.no{color:#ffd9a8}.ready-list li.no:before{content:"–";border:0;animation:none;color:#ffd9a8;font-weight:900;top:4px;width:auto;height:auto}
+@keyframes pacikspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.ready-list li:before{animation:none}}
+.ready-price{border-top:1px solid rgba(255,255,255,.14);margin-top:14px;padding-top:14px}.ready-price span{display:block;font-size:14px;color:#b7c7d0}.ready-price strong{display:block;font-size:30px;font-weight:800;letter-spacing:.02em;margin-top:4px}.ready-price strong.masked{letter-spacing:.12em;color:#fff}.ready-price small{display:block;color:#b7c7d0;font-size:13px;margin-top:6px}
+.contact-title{margin:22px 0 2px;font-size:20px;text-align:left}
+.contact-why{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;margin:14px 0 0;text-align:left}.contact-why svg{flex:0 0 auto;width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;margin-top:1px}
+.agent-card{display:flex;gap:14px;align-items:flex-start;text-align:left;margin-top:18px;padding:14px;border-radius:14px;background:#f5f8f8}
+.agent-card img,.consult-offer img{border-radius:50%;object-fit:cover;flex:0 0 auto}
+.agent-card strong{display:block;font-size:15px}.agent-card span{display:block;font-size:13px;color:var(--muted)}.agent-card q{display:block;font-size:14px;line-height:1.45;margin-top:6px;color:var(--ink);font-style:italic}
+.per-m2{font-size:15px;color:var(--muted);font-weight:700}
+.sale-question h3{font-size:21px}
+.form-shell .sale-card{display:flex;align-items:center;gap:14px;text-align:left;margin-top:10px;padding:18px 16px;background:#fff;color:var(--ink);border:1.5px solid #d9e2e1;border-radius:14px;font-size:16px;font-weight:700}
+.sale-card i{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:2px solid #b8c6c9}
+.form-shell .sale-card:hover{border-color:var(--teal2)}.form-shell .sale-card.selected{border-color:var(--teal2);background:#effbf8}.sale-card.selected i{border:7px solid var(--teal2)}
+.consult-offer{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;text-align:left;margin-top:24px;padding:20px;border-radius:16px;background:linear-gradient(160deg,#f2fbf9,#fff);border:1px solid #d6efe9}
+.consult-offer .who strong{display:block;font-size:16px}.consult-offer .who span{display:block;font-size:13px;color:var(--muted)}
+.consult-offer h3,.consult-offer p,.consult-offer button{grid-column:1/-1}.consult-offer h3{margin:12px 0 0;font-size:19px}.consult-offer p{margin:6px 0 0;font-size:15px}
+@media(max-width:800px){.start-card{padding:16px}.start-card .searchbar{display:flex}.hero .mini-benefits{display:none}.hero-inner{padding-top:34px}}
+@media(max-width:420px){.type-card{padding:13px 4px;font-size:14px}.ready-head h2{font-size:21px}.ready-price strong{font-size:26px}}
 </style>
 </head>
 <body>
@@ -127,9 +168,18 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <div class="hero-inner"><div class="hero-content">
 <div class="pill">⌂ <b>Ātri</b> • Bezmaksas • Uzticami</div>
 <h1>Uzzini, <span class="accent">par cik</span><br>vari pārdot savu īpašumu!</h1>
-<p class="lead">Saņem <span class="accent">bezmaksas</span> sava nekustamā īpašuma tirgus vērtības aprēķinu.</p>
+<p class="lead">Uzzini sava īpašuma aptuveno tirgus vērtību <span class="accent">bez maksas</span>, balstoties uz reāliem nekustamo īpašumu darījumiem.</p>
 <div class="mini-benefits"><div class="mini"><div class="ico">⚡</div><div><strong>Ātri</strong><span>Rezultāts dažu mirkļu laikā</span></div></div><div class="mini"><div class="ico">▥</div><div><strong>Balstīts tirgus datos</strong><span>Aktuālākie darījumi Latvijā</span></div></div><div class="mini"><div class="ico">♢</div><div><strong>Bezmaksas</strong><span>Bez saistībām</span></div></div></div>
-<div id="step1"><div class="searchbar"><input id="address" type="text" placeholder="Ievadi adresi (piem. Brīvības iela 123, Rīga)"><button onclick="nextStep()">Uzzināt īpašuma vērtību →</button><div id="addressSuggestions"></div></div><div class="hint">Sāc ar adresi — tas aizņem tikai 30 sekundes!</div><p id="addressError" class="address-error" role="alert" hidden></p></div>
+<div id="step1" class="start-card"><div class="start-progress" aria-hidden="true"><span>1. solis no 4</span><i><b style="width:25%"></b></i></div>
+<div class="searchbar"><svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><label class="sr-only" for="address">Īpašuma adrese</label><input id="address" type="text" autocomplete="off" placeholder="Ievadi īpašuma adresi"><div id="addressSuggestions"></div></div>
+<div class="type-cards" role="radiogroup" aria-label="Īpašuma veids">
+<button type="button" class="type-card" role="radio" aria-checked="false" data-type="Dzīvoklis" onclick="pickType(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M3 21h18"/></svg><span>Dzīvoklis</span></button>
+<button type="button" class="type-card" role="radio" aria-checked="false" data-type="Privātmāja" onclick="pickType(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 9.5V21h14V9.5M10 21v-6h4v6"/></svg><span>Māja</span></button>
+<button type="button" class="type-card" role="radio" aria-checked="false" data-type="Zeme" onclick="pickType(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>Zeme</span></button>
+</div>
+<button type="button" class="start-btn" onclick="nextStep()">Sākt vērtēšanu</button>
+<p id="addressError" class="address-error" role="alert" hidden></p>
+<ul class="start-trust"><li>Dati: VZD reģistrētie darījumi</li><li>400 000+ darījumu analīzei</li><li>Bez maksas, bez saistībām</li></ul></div>
 </div></div></section>
 
 <section class="trust" aria-label="Uz kādiem datiem balstāmies"><div class="trust-grid">
@@ -150,7 +200,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 
 <section class="section" id="vertesana"><div class="form-shell">
 <button id="pacikWizardClose" type="button" onclick="closePacikWizard()" aria-label="Aizvērt vērtēšanu">✕ Aizvērt</button>
-<div id="step2" role="group" aria-labelledby="step2Title"><div class="progress" aria-live="polite">1. solis no 3 · Īpašums</div><div class="progress-bar"><span style="width:33%"></span></div><h2 id="step2Title">Pastāsti nedaudz par īpašumu</h2><p>Adrese:</p><div id="selectedAddress" class="address-box"></div>
+<div id="step2" role="group" aria-labelledby="step2Title"><div class="progress" aria-live="polite">2. solis no 4 · Īpašums</div><div class="progress-bar"><span style="width:50%"></span></div><h2 id="step2Title">Pastāsti par savu īpašumu</h2><p>Adrese:</p><div id="selectedAddress" class="address-box"></div>
 <label class="sr-only" for="propertyType">Īpašuma tips</label><select id="propertyType"><option value="">Īpašuma tips</option><option value="Dzīvoklis">Dzīvoklis</option><option value="Privātmāja">Privātmāja</option><option value="Zeme">Zeme</option><option value="Komercīpašums">Komercīpašums</option><option value="Cits">Cits</option></select>
 <div id="flatField" hidden><label class="sr-only" for="flatSelect">Dzīvokļa numurs</label><select id="flatSelect" hidden><option value="">Dzīvokļa numurs</option></select>
 <label class="sr-only" for="flatNumber">Dzīvokļa numurs</label><input id="flatNumber" type="text" maxlength="20" autocomplete="off" placeholder="Dzīvokļa numurs (nav obligāti)" hidden></div>
@@ -158,17 +208,25 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <p id="areaHint" class="hint-small" hidden></p><p id="flatAreaHint" class="hint-small" hidden>Platība no VZD kadastra. Ja tā atšķiras, vari to labot.</p>
 <div id="landAreaField" hidden><label class="sr-only" for="landArea">Zemes platība m²</label><input id="landArea" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="Zemes gabala platība m² (ja zināma)"></div>
 <div id="landTypeField" hidden><label class="sr-only" for="landType">Zemes veids</label><select id="landType"><option value="">Zemes veids</option><option value="building">Apbūves zeme</option><option value="agricultural">Lauksaimniecības zeme</option><option value="forest">Meža zeme</option><option value="other">Cita zeme</option></select></div>
-<div id="conditionField"><label class="sr-only" for="condition">Īpašuma stāvoklis</label><select id="condition"><option value="">Īpašuma stāvoklis</option><option value="Jauns / renovēts">Jauns / renovēts</option><option value="Labs">Labs</option><option value="Vidējs">Vidējs</option><option value="Nepieciešams remonts">Nepieciešams remonts</option></select></div>
+<div id="conditionField"><p class="field-title" id="conditionTitle">Īpašuma stāvoklis</p><div class="chips" role="radiogroup" aria-labelledby="conditionTitle"><button type="button" class="chip" role="radio" aria-checked="false" data-value="Jauns / renovēts">Jauns / renovēts</button><button type="button" class="chip" role="radio" aria-checked="false" data-value="Labs">Labs</button><button type="button" class="chip" role="radio" aria-checked="false" data-value="Vidējs">Vidējs</button><button type="button" class="chip" role="radio" aria-checked="false" data-value="Nepieciešams remonts">Vajag remontu</button></div><label class="sr-only" for="condition">Īpašuma stāvoklis</label><select id="condition" hidden><option value="">Īpašuma stāvoklis</option><option value="Jauns / renovēts">Jauns / renovēts</option><option value="Labs">Labs</option><option value="Vidējs">Vidējs</option><option value="Nepieciešams remonts">Nepieciešams remonts</option></select></div>
 <p id="propertyError" class="field-error" role="alert"></p>
-<button type="button" onclick="goToContacts()">Tālāk →</button><button type="button" class="secondary" onclick="backStep()">Atpakaļ</button></div>
-<div id="stepContact" role="group" aria-labelledby="stepContactTitle"><div class="progress" aria-live="polite">2. solis no 3 · Kontakti</div><div class="progress-bar"><span style="width:66%"></span></div><h2 id="stepContactTitle">Tavi kontakti</h2><p>Kontaktus izmantojam, lai sagatavotu tavu vērtējumu un, ja vēlēsies, lai speciālists sazinātos ar tevi par to.</p>
-<label class="sr-only" for="name">Vārds</label><input id="name" type="text" maxlength="100" autocomplete="name" placeholder="Vārds (nav obligāti)">
+<button type="button" id="calcButton" onclick="calculateValuation()">Aprēķināt vērtību</button><button type="button" class="secondary" onclick="backStep()">Atpakaļ</button></div>
+<div id="stepContact" role="group" aria-labelledby="stepContactTitle"><div class="progress" aria-live="polite">3. solis no 4 · Rezultāts sagatavots</div><div class="progress-bar"><span style="width:75%"></span></div>
+<div class="ready-head"><span class="ready-icon" id="readyIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><h2 id="stepContactTitle" tabindex="-1">Aprēķinām vērtību…</h2></div>
+<div class="ready-card" id="readyCard"><ul class="ready-list" aria-live="polite"><li id="readyAddress">Īpašuma adrese</li><li id="readyComps">Līdzīgie darījumi</li><li id="readyValue">Tirgus vērtība</li></ul>
+<div class="ready-price" id="readyPriceBox" hidden><span id="readyPriceLabel">Aprēķinātā tirgus vērtība</span><strong id="readyPrice" class="masked">••• ••• €</strong><small id="readyPriceNote" hidden>Pilnu vērtējumu ar cenu par m², līdzīgajiem darījumiem un karti redzēsi nākamajā solī.</small></div></div>
+<p id="readyFail" class="range-note" hidden></p>
+<h3 class="contact-title" id="contactTitle">Saņem savu bezmaksas vērtējumu</h3>
+<label class="sr-only" for="name">Vārds</label><input id="name" type="text" maxlength="100" autocomplete="name" placeholder="Vārds *">
 <label class="sr-only" for="phone">Tālruņa numurs</label><input id="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" placeholder="Tālruņa numurs * (piem. 20000000)">
-<label class="sr-only" for="email">E-pasts</label><input id="email" type="email" maxlength="200" autocomplete="email" placeholder="E-pasts (nav obligāti)">
+<label class="sr-only" for="email">E-pasts</label><input id="email" type="email" maxlength="200" autocomplete="email" placeholder="E-pasts (pēc izvēles)">
+<p class="contact-why"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Kontaktus izmantojam, lai saglabātu tavu vērtējumu. Zvanīsim tikai tad, ja piesakīsi konsultāciju vai nākamajā solī norādīsi, ka apsver pārdošanu. Jaunumus sūtīsim tikai ar atsevišķu piekrišanu.</span></p>
 <label class="consent"><input id="privacyConsent" type="checkbox"><span>Piekrītu, ka PACIK.LV apstrādā manus datus, lai sagatavotu vērtējumu un sazinātos ar mani par šo pieprasījumu (<a href="/privatums" target="_blank" rel="noopener">privātuma politika</a>). *</span></label>
 <label class="consent"><input id="marketingConsent" type="checkbox"><span>Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).</span></label>
 <p id="contactError" class="field-error" role="alert"></p>
-<button type="button" id="valuationSubmit" onclick="submitForm()">Uzzināt īpašuma vērtību</button><button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
+<button type="button" id="valuationSubmit" onclick="submitForm()">Saņemt bezmaksas vērtējumu</button>
+<div class="agent-card"><img src="/lauris.webp" alt="Lauris Rancevs" width="72" height="72" loading="lazy"><div><strong>Lauris Rancevs</strong><span>PACIK.LV dibinātājs un nekustamo īpašumu aģents</span><q>Izveidoju PACIK.LV, lai īpašnieki varētu pieņemt pārdomātus lēmumus par sava īpašuma pārdošanu, balstoties uz reāliem tirgus datiem.</q></div></div>
+<button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
 <div id="stepConsult" role="group" aria-labelledby="stepConsultTitle"><h2 id="stepConsultTitle" tabindex="-1">Piesakies bezmaksas konsultācijai</h2><p>Atstāj savus kontaktus — nekustamā īpašuma speciālists ar tevi sazināsies tuvākajā laikā. Bez maksas un bez saistībām.</p>
 <label class="sr-only" for="consultName">Vārds</label><input id="consultName" type="text" maxlength="100" autocomplete="name" placeholder="Vārds (nav obligāti)">
 <label class="sr-only" for="consultPhone">Tālruņa numurs</label><input id="consultPhone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" placeholder="Tālruņa numurs * (piem. 20000000)">
@@ -176,22 +234,24 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <label class="consent"><input id="consultPrivacy" type="checkbox"><span>Piekrītu, ka PACIK.LV apstrādā manus datus, lai sazinātos ar mani par konsultāciju (<a href="/privatums" target="_blank" rel="noopener">privātuma politika</a>). *</span></label>
 <p id="consultError" class="field-error" role="alert"></p>
 <button type="button" id="consultSubmit" onclick="submitConsultation()">Pieteikties konsultācijai</button><button type="button" class="secondary" onclick="closePacikWizard()">Atcelt</button></div>
-<div id="step3" class="success"><div class="progress" aria-live="polite">3. solis no 3 · Rezultāts</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma aptuvenā tirgus vērtība</h2>
-<div class="estimate"><div class="estimate-label" id="estimateLabel" hidden>Visticamākā vērtība</div><div id="valuationResult" class="estimate-value">Aprēķinām...</div>
+<div id="step3" class="success"><div class="progress" aria-live="polite">4. solis no 4 · Vērtējums</div><div class="progress-bar"><span style="width:100%"></span></div><h2>Tava īpašuma indikatīvā tirgus vērtība</h2>
+<div class="estimate"><div class="estimate-label" id="estimateLabel" hidden>Visticamākā vērtība</div><div id="valuationResult" class="estimate-value">Aprēķinām...</div><div id="perM2" class="per-m2" hidden></div>
 <div id="rangeBar" class="range-bar" hidden><div class="range-track" aria-hidden="true"><span class="range-marker"></span></div>
 <div class="range-ends"><div><span>Konservatīvā</span><strong id="rangeMin"></strong></div><div><span>Optimistiskā</span><strong id="rangeMax"></strong></div></div></div></div><p id="valuationInfo">Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.</p><div id="valuationMeta" class="result-meta" style="display:none"></div><p id="rangeNote" class="range-note" hidden></p><p id="valuationError" class="error-message" style="display:none"></p>
+<p class="disclaimer">Šis ir automātisks informatīvs aprēķins, kas balstīts uz VZD reģistrētajiem darījumiem. Tas nav sertificēta vērtētāja novērtējums.</p>
+
+<div id="saleQuestion" class="sale-question"><h3>Vai apsver sava īpašuma pārdošanu?</h3>
+<button type="button" class="sale-card" onclick="answerSale(this, 'Vēlos pārdot tuvākajā laikā')"><i aria-hidden="true"></i>Vēlos pārdot tuvākajā laikā</button>
+<button type="button" class="sale-card" onclick="answerSale(this, 'Apsveru pārdošanu tuvāko 3–6 mēnešu laikā')"><i aria-hidden="true"></i>Apsveru pārdošanu nākamo 3–6 mēnešu laikā</button>
+<button type="button" class="sale-card" onclick="answerSale(this, 'Tikai interesējos')"><i aria-hidden="true"></i>Pagaidām tikai interesējos</button></div>
+<div id="viewingOffer" class="consult-offer"><img src="/lauris.webp" alt="Lauris Rancevs" width="64" height="64" loading="lazy"><div class="who"><strong>Lauris Rancevs</strong><span>PACIK.LV dibinātājs un nekustamo īpašumu aģents</span></div>
+<h3>Vēlies uzzināt, par cik reāli vari pārdot savu īpašumu?</h3><p>Palīdzēšu tev saprast īpašuma pārdošanas iespējas, piemērotāko cenu un pārdošanas stratēģiju.</p><button type="button" id="consultationButton" onclick="requestConsultation()">Pieteikt bezmaksas konsultāciju</button></div>
 <div id="factsBlock" class="facts" hidden><h3>Par īpašumu reģistrā</h3><dl id="factsList"></dl><ul id="factsNotes" class="facts-notes"></ul><p class="market-sub" id="factsSource"></p></div>
 <div id="marketBlock" class="market" hidden>
 <div id="mapSection" hidden><h3>Līdzīgi darījumi tuvumā</h3><p class="market-sub" id="mapSub"></p><div id="marketMap" class="market-map" role="img" aria-label="Karte ar salīdzināmiem darījumiem"></div>
 <div class="market-legend"><span><i style="background:#071b2c"></i>Tavs īpašums</span><span><i style="background:#13ad9d"></i>Pārdots īpašums</span></div></div>
 <div id="trendSection" class="trend" hidden><h3>Cenu tendence apkaimē</h3><p class="market-sub" id="trendSub"></p><div id="trendChart"></div></div>
 </div>
-<p class="disclaimer">Šis ir automātisks informatīvs aprēķins, kas balstīts uz VZD reģistrētajiem darījumiem. Tas nav sertificēta vērtētāja novērtējums.</p>
-<div id="viewingOffer" class="viewing-offer"><strong>Gribi zināt precīzu cenu?</strong><p>Automātiskais aprēķins neredz remontu, skatu un plānojumu. Nekustamā īpašuma speciālists apskatīs īpašumu un pateiks reālo pārdošanas cenu — bez maksas un bez saistībām.</p><button type="button" id="consultationButton" onclick="requestConsultation()">Pieteikt bezmaksas apskati</button></div>
-<div id="saleQuestion" class="sale-question"><h3>Vai apsver sava īpašuma pārdošanu?</h3>
-<button type="button" class="secondary" onclick="answerSale(this, 'Tikai interesējos')">Tikai interesējos</button>
-<button type="button" class="secondary" onclick="answerSale(this, 'Apsveru pārdošanu tuvāko 3–6 mēnešu laikā')">Apsveru pārdošanu tuvāko 3–6 mēnešu laikā</button>
-<button type="button" class="secondary" onclick="answerSale(this, 'Vēlos pārdot tuvākajā laikā')">Vēlos pārdot tuvākajā laikā</button></div>
 </div>
 <div id="stepDone" class="done" role="group" aria-labelledby="doneTitle"><div class="progress" aria-hidden="true">Gatavs</div><div class="progress-bar"><span style="width:100%"></span></div>
 <div class="done-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -249,6 +309,37 @@ function leadAttribution() {
 }
 // Ad landing links like /?tips=maja preselect the property type on the property step.
 const PRESET_TYPE = { maja: "Privātmāja", zeme: "Zeme", dzivoklis: "Dzīvoklis" }[new URLSearchParams(location.search).get("tips")] || "";
+// Property type picked on the first step (cards); the step-2 select keeps the value the rest of the code reads.
+let chosenType = PRESET_TYPE;
+function pickType(card) {
+    chosenType = card.dataset.type;
+    document.querySelectorAll(".type-card").forEach(c => c.setAttribute("aria-checked", c === card ? "true" : "false"));
+}
+function syncTypeCards() {
+    document.querySelectorAll(".type-card").forEach(c => c.setAttribute("aria-checked", c.dataset.type === chosenType ? "true" : "false"));
+}
+syncTypeCards();
+// Condition chips on step 2 write into the hidden select.
+function syncConditionChips() {
+    const value = document.getElementById("condition").value;
+    document.querySelectorAll("#conditionField .chip").forEach(c => c.setAttribute("aria-checked", c.dataset.value === value ? "true" : "false"));
+}
+document.querySelectorAll("#conditionField .chip").forEach(chip => chip.addEventListener("click", () => {
+    document.getElementById("condition").value = chip.dataset.value;
+    syncConditionChips();
+}));
+
+// A/B test of the flow (owner's request 2026-12-11). A: contacts before any price. B: a rough range before contacts.
+// The server setting decides (FLOW_VARIANT: A, B or split); ?v=a / ?v=b previews one. Kept in memory only.
+const flow = { variant: "A" };
+(function () {
+    const forced = (new URLSearchParams(location.search).get("v") || "").toUpperCase();
+    if (forced === "A" || forced === "B") { flow.variant = forced; return; }
+    fetch(PACIK_API + "/api/v1/flow").then(r => r.ok ? r.json() : null).then(cfg => {
+        if (!cfg || pacikState.started) return;  // never switch a visitor mid-flow
+        flow.variant = cfg.mode === "B" ? "B" : cfg.mode === "split" ? (Math.random() < 0.5 ? "A" : "B") : "A";
+    }).catch(() => {});
+})();
 // VZD address code of the building picked from the suggestions; flat numbers are looked up by it.
 let selectedBuildingCode = null, lastAddressResults = [];
 // A flat picked straight from the address box: {code, number, area, floor, buildingAddress}.
@@ -314,6 +405,8 @@ function pickSuggestion(item) {
     pickedFlat = item.flat_code ? { code: item.flat_code, number: item.flat_number, area: item.area,
                                     floor: item.floor, buildingAddress: item.building_address } : null;
     addressSuggestions.innerHTML = "";
+    track("address_selected", { flat: pickedFlat ? 1 : 0 });
+    if (pickedFlat) { chosenType = "Dzīvoklis"; syncTypeCards(); }
     if (!pickedFlat && selectedBuildingCode) offerFlats(item);
 }
 // After a building is picked, its flats are listed right in the address box (picking one is optional).
@@ -361,7 +454,7 @@ function showStep(id) {
 
 // Analytics (only after cookie consent, see consent.js). Never send personal data.
 function track(name, params) {
-    try { if (typeof window.pacikTrack === "function") window.pacikTrack(name, params); } catch (e) {}
+    try { if (typeof window.pacikTrack === "function") window.pacikTrack(name, Object.assign({ flow_variant: flow.variant }, params || {})); } catch (e) {}
 }
 function openPacikWizard() { document.body.classList.add("pacik-wizard-open"); }
 function closePacikWizard() {
@@ -378,7 +471,7 @@ function showError(id, message) {
 
 function nextStep() {
     const address = addressInput.value.trim();
-    if (!pacikState.started && address.length >= 5) { pacikState.started = true; track("valuation_start", {}); }
+    if (!pacikState.started && address.length >= 5) { pacikState.started = true; track("valuation_started", {}); }
     const addressError = document.getElementById("addressError");
     if (address.length < 5) {
         addressError.textContent = T("Lūdzu, ievadi īpašuma adresi un izvēlies to no saraksta.");
@@ -397,8 +490,8 @@ function nextStep() {
     resetFlatField();
     document.getElementById("selectedAddress").textContent = addressInput.value.trim();
     showStep("step2");
-    if (!pickedFlat && PRESET_TYPE && !document.getElementById("propertyType").value) {
-        document.getElementById("propertyType").value = PRESET_TYPE;
+    if (!pickedFlat && chosenType) {
+        document.getElementById("propertyType").value = chosenType;
         updatePropertyFields();
     }
     if (pickedFlat) {
@@ -596,7 +689,23 @@ document.getElementById("area").addEventListener("input", function () {
 });
 document.getElementById("landType").addEventListener("change", updatePropertyFields);
 
-function goToContacts() {
+// Step 2 -> step 3: the valuation is calculated first (real API call), then the contact form is shown
+// with the price hidden (variant A) or with a rough range (variant B).
+function propertyInput() {
+    const propertyType = document.getElementById("propertyType").value;
+    const isFlat = propertyType === "Dzīvoklis", isLand = propertyType === "Zeme";
+    const flat = isFlat ? selectedFlat() : null;
+    pacikState.flatCode = flat ? flat.code : null;
+    return {
+        address: baseAddress(),
+        propertyType: propertyType,
+        area: Number(document.getElementById("area").value),
+        landArea: propertyType === "Privātmāja" && Number(document.getElementById("landArea").value) > 0 ? Number(document.getElementById("landArea").value) : null,
+        landTypeCode: isLand ? document.getElementById("landType").value : null,
+        flatCode: flat ? flat.code : null
+    };
+}
+function calculateValuation() {
     const propertyType = document.getElementById("propertyType").value;
     const area = Number(document.getElementById("area").value);
     const condition = document.getElementById("condition").value;
@@ -610,7 +719,110 @@ function goToContacts() {
     if (isLand && !document.getElementById("landType").value) return showError("propertyError", T("Lūdzu, izvēlies zemes veidu."));
     if (!isLand && !condition) return showError("propertyError", T("Lūdzu, izvēlies īpašuma stāvokli."));
     showError("propertyError", "");
-    showStep("stepContact");
+    track("property_details_completed", { property_type: propertyType });
+    const input = propertyInput();
+    const key = JSON.stringify(input);
+    if (pacikState.valuationKey !== key) {
+        pacikState.valuationKey = key;
+        pacikState.valuation = null;
+        pacikState.valuationError = null;
+        pacikState.valuationPromise = fetchValuation(input).then(v => {
+            if (pacikState.valuationKey !== key) return;
+            pacikState.valuation = v;
+            window.pacikValuation = v;
+            track("valuation_calculated", { property_type: input.propertyType, confidence: v.confidence || "" });
+        }, error => {
+            if (pacikState.valuationKey !== key) return;
+            pacikState.valuationError = error.message || T("Vērtējumu neizdevās aprēķināt.");
+        });
+    }
+    showReadyStep();
+    pacikState.valuationPromise.then(() => { if (pacikState.valuationKey === key) showReadyStep(); });
+}
+
+async function fetchValuation(input) {
+    const { street, city } = splitAddress(input.address);
+    const url = PACIK_API + "/valuation" +
+        "?q=" + encodeURIComponent(street) +
+        "&area=" + encodeURIComponent(input.area) +
+        "&city=" + encodeURIComponent(city) +
+        "&property_type=" + encodeURIComponent(input.propertyType) +
+        (input.landArea ? "&land_area=" + encodeURIComponent(input.landArea) : "") +
+        (input.flatCode ? "&flat_code=" + encodeURIComponent(input.flatCode) : "") +
+        (input.propertyType === "Zeme" ? "&land_type=" + encodeURIComponent(input.landTypeCode) : "");
+    let response, valuation;
+    try {
+        response = await fetch(url);
+        valuation = await response.json();
+    } catch (e) {
+        throw new Error(T("Šobrīd vērtējumu neizdevās aprēķināt (savienojuma kļūda)."));
+    }
+    if (!response.ok) {
+        const detail = valuation && valuation.detail;
+        const code = detail && detail.code;
+        throw new Error(
+            code === "building_type_mismatch" ? (detail.building_name
+                ? T("VZD reģistrā šī adrese ir ēka „") + detail.building_name + T("”, nevis dzīvojamā māja, tāpēc automātisku dzīvokļa vērtējumu nerādām. Pārbaudi adresi vai piesakies speciālista konsultācijai.")
+                : T("Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām."))
+            : code === "unsupported_property_type" ? T("Automātiskais vērtējums šobrīd atbalsta dzīvokļus, privātmājas un zemi. Šim īpašuma tipam vērtību sagatavos mūsu speciālists.")
+            : code === "address_not_found" ? T("Šo adresi neatradām adrešu reģistrā. Lūdzu, izvēlies adresi no ieteikumu saraksta.")
+            : code === "insufficient_comparables" ? T("Šai adresei nav pietiekami daudz drošu salīdzināmo darījumu, tāpēc maldinošu cenu nerādām.")
+            : code === "rate_limited" ? T("Pārāk daudz pieprasījumu īsā laikā. Lūdzu, mēģini vēlreiz pēc minūtes.")
+            : T("Šobrīd šai adresei automātisku vērtējumu nevaram droši aprēķināt."));
+    }
+    return valuation;
+}
+
+// Step 3: only real results are ticked (address found, how many comparable sales, value calculated).
+function setReadyItem(id, state, text) {
+    const li = document.getElementById(id);
+    li.className = state;
+    li.textContent = text;
+}
+function showReadyStep() {
+    const v = pacikState.valuation, err = pacikState.valuationError;
+    const pending = !v && !err;
+    const title = document.getElementById("stepContactTitle"), icon = document.getElementById("readyIcon");
+    const priceBox = document.getElementById("readyPriceBox"), fail = document.getElementById("readyFail");
+    icon.className = "ready-icon" + (v ? " ok" : err ? " warn" : "");
+    if (pending) {
+        title.textContent = T("Aprēķinām vērtību…");
+        setReadyItem("readyAddress", selectedBuildingCode || pickedFlat ? "ok" : "", selectedBuildingCode || pickedFlat ? T("Īpašuma adrese identificēta") : T("Pārbaudām adresi"));
+        setReadyItem("readyComps", "", T("Meklējam līdzīgus darījumus"));
+        setReadyItem("readyValue", "", T("Aprēķinām tirgus vērtību"));
+        priceBox.hidden = true; fail.hidden = true;
+    } else if (v) {
+        title.textContent = T("Tava īpašuma vērtējums ir sagatavots!");
+        setReadyItem("readyAddress", "ok", T("Īpašuma adrese identificēta"));
+        setReadyItem("readyComps", "ok", v.comparable_count ? T("Analizēti līdzīgi darījumi: ") + v.comparable_count : T("Līdzīgie darījumi analizēti"));
+        setReadyItem("readyValue", "ok", T("Tirgus vērtība aprēķināta"));
+        const price = document.getElementById("readyPrice"), label = document.getElementById("readyPriceLabel");
+        if (flow.variant === "B" && v.estimated_min && v.estimated_max) {
+            label.textContent = T("Aptuvenais cenas diapazons");
+            price.textContent = formatEur(v.estimated_min) + " – " + formatEur(v.estimated_max);
+            price.classList.remove("masked");
+            document.getElementById("readyPriceNote").hidden = false;
+        } else {
+            label.textContent = T("Aprēķinātā tirgus vērtība");
+            price.textContent = "••• ••• €";
+            price.classList.add("masked");
+            document.getElementById("readyPriceNote").hidden = true;
+        }
+        priceBox.hidden = false; fail.hidden = true;
+    } else {
+        title.textContent = T("Šim īpašumam vajag speciālista vērtējumu");
+        setReadyItem("readyAddress", selectedBuildingCode || pickedFlat ? "ok" : "no", selectedBuildingCode || pickedFlat ? T("Īpašuma adrese identificēta") : T("Adrese nav precīzi atrasta reģistrā"));
+        setReadyItem("readyComps", "no", T("Automātiskam aprēķinam nepietiek drošu datu"));
+        setReadyItem("readyValue", "no", T("Cenu bez pārbaudes nerādām"));
+        priceBox.hidden = true;
+        fail.textContent = err + " " + T("Atstāj kontaktus — speciālists sagatavos vērtējumu individuāli, bez maksas.");
+        fail.hidden = false;
+    }
+    document.getElementById("valuationSubmit").textContent = err ? T("Pieprasīt bezmaksas vērtējumu") : T("Saņemt bezmaksas vērtējumu");
+    if (document.getElementById("stepContact").style.display !== "block") {
+        showStep("stepContact");
+        track("contact_form_viewed", {});
+    }
 }
 
 function normalizePhone(raw) {
@@ -627,6 +839,7 @@ function collectLead() {
     const phone = normalizePhone(document.getElementById("phone").value.trim());
     const name = document.getElementById("name").value.trim();
     const email = document.getElementById("email").value.trim();
+    if (!name) { showError("contactError", T("Lūdzu, ievadi savu vārdu.")); return null; }
     if (!phone) { showError("contactError", T("Lūdzu, ievadi derīgu tālruņa numuru (piem. 20000000 vai +37120000000).")); return null; }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showError("contactError", T("Lūdzu, pārbaudi e-pasta adresi.")); return null; }
     if (!document.getElementById("privacyConsent").checked) { showError("contactError", T("Lai sagatavotu vērtējumu, nepieciešama piekrišana datu apstrādei.")); return null; }
@@ -650,7 +863,8 @@ function collectLead() {
         privacyConsent: true,
         marketingConsent: document.getElementById("marketingConsent").checked,
         consentVersion: CONSENT_VERSION,
-        attribution: leadAttribution()
+        attribution: leadAttribution(),
+        flowVariant: flow.variant
     };
 }
 
@@ -660,94 +874,68 @@ async function submitForm() {
     if (!lead) return;
 
     submitButton.disabled = true;
-    submitButton.textContent = T("Aprēķinām vērtību…");
+    submitButton.textContent = T("Saglabājam…");
     try {
         if (typeof window.savePacikSubmission !== "function") throw new Error("Firebase savienojums nav gatavs.");
         pacikState.submissionId = await window.savePacikSubmission(lead);
         syncLeadToCrm();
-        track("generate_lead", { property_type: lead.propertyType });
+        track("lead_submitted", { property_type: lead.propertyType });
     } catch (error) {
         // Lead storage must never block the user's valuation flow.
         console.error("Saglabāšanas kļūda:", error);
     }
+    try { await pacikState.valuationPromise; } catch (e) {}
+    submitButton.disabled = false;
+    submitButton.textContent = T("Saņemt bezmaksas vērtējumu");
 
     showStep("step3");
-    document.getElementById("valuationResult").textContent = T("Aprēķinām...");
-    document.getElementById("valuationInfo").textContent = T("Salīdzinām īpašumu ar reāliem nekustamā īpašuma darījumiem.");
-    document.getElementById("valuationMeta").style.display = "none";
-    document.getElementById("rangeNote").hidden = true;
     resetEstimateView();
-    document.getElementById("valuationError").style.display = "none";
-
-    try {
-        const { street, city } = splitAddress(lead.address);
-        const valuationUrl = PACIK_API + "/valuation" +
-            "?q=" + encodeURIComponent(street) +
-            "&area=" + encodeURIComponent(lead.area) +
-            "&city=" + encodeURIComponent(city) +
-            "&property_type=" + encodeURIComponent(lead.propertyType) +
-            (lead.landArea ? "&land_area=" + encodeURIComponent(lead.landArea) : "") +
-            (pacikState.flatCode ? "&flat_code=" + encodeURIComponent(pacikState.flatCode) : "") +
-            (lead.propertyType === "Zeme" ? "&land_type=" + encodeURIComponent(document.getElementById("landType").value) : "");
-        const valuationResponse = await fetch(valuationUrl);
-        const valuation = await valuationResponse.json();
-
-        if (!valuationResponse.ok) {
-            const detail = valuation && valuation.detail;
-            const code = detail && detail.code;
-            const message =
-                code === "building_type_mismatch" ? (detail.building_name
-                    ? T("VZD reģistrā šī adrese ir ēka „") + detail.building_name + T("”, nevis dzīvojamā māja, tāpēc automātisku dzīvokļa vērtējumu nerādām. Pārbaudi adresi vai piesakies speciālista konsultācijai.")
-                    : T("Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām."))
-                : code === "unsupported_property_type" ? T("Automātiskais vērtējums šobrīd atbalsta dzīvokļus, privātmājas un zemi. Šim īpašuma tipam vērtību sagatavos mūsu speciālists.")
-                : code === "address_not_found" ? T("Šo adresi neatradām adrešu reģistrā. Lūdzu, izvēlies adresi no ieteikumu saraksta.")
-                : code === "insufficient_comparables" ? T("Šai adresei nav pietiekami daudz drošu salīdzināmo darījumu, tāpēc maldinošu cenu nerādām.")
-                : code === "rate_limited" ? T("Pārāk daudz pieprasījumu īsā laikā. Lūdzu, mēģini vēlreiz pēc minūtes.")
-                : T("Šobrīd šai adresei automātisku vērtējumu nevaram droši aprēķināt.");
-            throw new Error(message);
-        }
-
-        pacikState.valuation = valuation;
-        window.pacikValuation = valuation;
-        track("valuation_shown", { property_type: lead.propertyType, confidence: valuation.confidence || "" });
-        showEstimate(valuation);
-        const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
-            ? T(" Vidēji ~") + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
-            : valuation.average_price_per_m2 ? T(" Vidēji ~") + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
-        document.getElementById("valuationInfo").textContent =
-            T("Aprēķins balstīts uz ") + valuation.comparable_count + T(" salīdzināmiem darījumiem, cenas pielāgotas šodienas tirgum.") + unitText + (valuation.note ? " " + valuation.note : "");
-        const confidenceLabels = { high: T("augsta"), medium: T("vidēja"), low: T("ierobežota") };
-        document.getElementById("valuationMeta").textContent =
-            T("Aprēķina pārliecība: ") + (confidenceLabels[valuation.confidence] || T("informatīva")) + ".";
-        document.getElementById("valuationMeta").style.display = "block";
-        const rangeFactors = {
-            "Privātmāja": T("mājas tehniskais stāvoklis, apdare, komunikācijas un zemes gabala īpatnības"),
-            "Zeme": T("piekļuve, komunikācijas, reljefs un — meža zemei — koksnes krāja")
-        }[lead.propertyType] || T("remonts, stāvs, plānojums un skats");
-        const rangeNote = document.getElementById("rangeNote");
-        rangeNote.innerHTML = "<strong>Kāpēc diapazons?</strong> ";
-        rangeNote.append(T("Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — ") +
-            rangeFactors + T(". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā."));
-        rangeNote.hidden = false;
-        renderFacts(valuation.property_profile, lead.propertyType);
-        renderMarket(valuation.market, lead.propertyType, document.getElementById("landType").value);
-    } catch (error) {
-        console.error("Vērtēšanas kļūda:", error);
+    document.getElementById("rangeNote").hidden = true;
+    document.getElementById("valuationMeta").style.display = "none";
+    const valuation = pacikState.valuation;
+    if (!valuation) {
         document.getElementById("valuationResult").textContent = T("Nepieciešama individuāla pārbaude");
         document.getElementById("valuationInfo").textContent = T("Tavs pieteikums ir saņemts.");
-        document.getElementById("valuationError").textContent = error.message || T("Vērtējumu neizdevās aprēķināt.");
+        document.getElementById("valuationError").textContent = pacikState.valuationError || T("Vērtējumu neizdevās aprēķināt.");
         document.getElementById("valuationError").style.display = "block";
-    } finally {
-        submitButton.disabled = false;
-        submitButton.textContent = T("Uzzināt īpašuma vērtību");
+        return;
     }
+    document.getElementById("valuationError").style.display = "none";
+    track("valuation_viewed", { property_type: lead.propertyType, confidence: valuation.confidence || "" });
+    showEstimate(valuation);
+    const value = Number(valuation.estimated_value) || (Number(valuation.estimated_min) + Number(valuation.estimated_max)) / 2;
+    const perM2 = document.getElementById("perM2");
+    if (lead.propertyType === "Dzīvoklis" && lead.area > 0 && value > 0) {
+        perM2.textContent = "≈ " + Math.round(value / lead.area).toLocaleString("lv-LV") + " €/m²";
+        perM2.hidden = false;
+    }
+    const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
+        ? T(" Vidēji ~") + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
+        : valuation.average_price_per_m2 ? T(" Vidēji ~") + Math.round(valuation.average_price_per_m2).toLocaleString("lv-LV") + " €/m²." : "";
+    document.getElementById("valuationInfo").textContent =
+        T("Aprēķins balstīts uz ") + valuation.comparable_count + T(" salīdzināmiem darījumiem, cenas pielāgotas šodienas tirgum.") + unitText + (valuation.note ? " " + valuation.note : "");
+    const confidenceLabels = { high: T("augsta"), medium: T("vidēja"), low: T("ierobežota") };
+    document.getElementById("valuationMeta").textContent =
+        T("Aprēķina pārliecība: ") + (confidenceLabels[valuation.confidence] || T("informatīva")) + ".";
+    document.getElementById("valuationMeta").style.display = "block";
+    const rangeFactors = {
+        "Privātmāja": T("mājas tehniskais stāvoklis, apdare, komunikācijas un zemes gabala īpatnības"),
+        "Zeme": T("piekļuve, komunikācijas, reljefs un — meža zemei — koksnes krāja")
+    }[lead.propertyType] || T("remonts, stāvs, plānojums un skats");
+    const rangeNote = document.getElementById("rangeNote");
+    rangeNote.innerHTML = "<strong>" + T("Kāpēc diapazons?") + "</strong> ";
+    rangeNote.append(T("Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — ") +
+        rangeFactors + T(". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā."));
+    rangeNote.hidden = false;
+    renderFacts(valuation.property_profile, lead.propertyType);
+    renderMarket(valuation.market, lead.propertyType, document.getElementById("landType").value);
 }
 
 // --------------------------------------------------
 // RESULT: central value, range bar, map of comparable sales, local price trend
 // --------------------------------------------------
 function resetEstimateView() {
-    ["estimateLabel", "rangeBar", "factsBlock", "marketBlock", "mapSection", "trendSection"].forEach(id => { document.getElementById(id).hidden = true; });
+    ["estimateLabel", "rangeBar", "perM2", "factsBlock", "marketBlock", "mapSection", "trendSection"].forEach(id => { document.getElementById(id).hidden = true; });
     if (pacikMap) { pacikMap.remove(); pacikMap = null; }
 }
 
@@ -972,8 +1160,7 @@ async function answerSale(button, answer) {
     if (pacikState.saleAnswered) return;
     pacikState.saleAnswered = true;
     pacikState.saleAnswer = answer;
-    track("sale_intent", { intent: answer === "Tikai interesējos" ? "cold" : /3–6/.test(answer) ? "warm" : "hot" });
-    if (answer !== "Tikai interesējos") track(/3–6/.test(answer) ? "lead_warm" : "lead_hot", {});
+    track(answer === "Tikai interesējos" ? "cold_lead" : /3–6/.test(answer) ? "warm_lead" : "hot_lead", {});
     document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = true; b.classList.toggle("selected", b === button); });
     await Promise.all([saveLeadEvent("sale_intent", answer), new Promise(r => setTimeout(r, 450))]);
     showDone();
@@ -982,7 +1169,7 @@ async function answerSale(button, answer) {
 async function requestConsultation() {
     if (pacikState.consultationRequested) return;
     pacikState.consultationRequested = true;
-    track("consultation_request", {});
+    track("consultation_requested", {});
     ["consultationButton", "doneConsultation"].forEach(id => { const b = document.getElementById(id); b.disabled = true; b.textContent = T("Saglabājam…"); });
     await saveLeadEvent("consultation", null);
     showDone();
@@ -1028,15 +1215,19 @@ function withFlat(address) {
     return i < 0 ? address + " - " + flat : address.slice(0, i) + " - " + flat + address.slice(i);
 }
 function restartPacik() {
-    Object.assign(pacikState, { submissionId: null, valuation: null, saleAnswered: false, saleAnswer: null, consultationRequested: false });
+    Object.assign(pacikState, { submissionId: null, valuation: null, valuationError: null, valuationKey: null, valuationPromise: null,
+                                saleAnswered: false, saleAnswer: null, consultationRequested: false });
+    chosenType = "";
+    syncTypeCards();
     ["area", "landArea", "name", "phone", "email", "propertyType", "condition", "landType"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("privacyConsent").checked = false;
     document.getElementById("marketingConsent").checked = false;
     updatePropertyFields();
+    syncConditionChips();
     document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = false; b.classList.remove("selected"); });
     const consult = document.getElementById("consultationButton");
     consult.disabled = false;
-    consult.textContent = T("Pieteikt bezmaksas apskati");
+    consult.textContent = T("Pieteikt bezmaksas konsultāciju");
     addressInput.value = "";
     selectedBuildingCode = null;
     pickedFlat = null;
