@@ -347,3 +347,7 @@ Tests: 101 passed. Revision `pacik-ai-agent-00033-wtn`.
 2. Pipedrive live mode after the owner approves; KPI reports (daily/weekly) from call outcomes and CRM actions.
 4. Gemini (Vertex AI): call script, questions, objections, message draft. Drafts only, never sent automatically.
 5. Manual property entry form in the dashboard.
+
+## 2026-12-11 — Telegram: price vs valuation
+- Owner: only adverts priced at most 10 % above the agent's valuation go to Telegram; anything below passes. Adverts without a valuation (address not found, not valued) are not sent. Applies to new, enriched, HOT and price-drop alerts (`alerts.wanted`, `MAX_OVER_VALUE`). On the last 2 days of real alerts: 37 would have passed the old bar, 8 pass now (12 of the 29 dropped had no valuation, mostly houses).
+- Deployed revision `pacik-ai-agent-00034-ccj`; Telegram poll 200, no errors. Tests: 101 passed.
