@@ -494,6 +494,13 @@ SITEMAP_XML = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+# Google Search Console ownership file for https://pacik.lv/ (owner's account, 2026-12-11). Keep it:
+# removing it un-verifies the property.
+@app.get("/google276c4f9c3e9dd68d.html", include_in_schema=False)
+def google_site_verification():
+    return Response("google-site-verification: google276c4f9c3e9dd68d.html", media_type="text/html")
+
+
 @app.get("/robots.txt", include_in_schema=False)
 def robots_txt():
     return Response(ROBOTS_TXT, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
