@@ -295,21 +295,36 @@ def test_full_address_adds_flat_number():
 
 def test_telegram_alert_once_per_step_without_contact_data(db, telegram):
     sync(db, FakePipedrive())
-    assert telegram == []  # no answer yet: no alert
+    assert len(telegram) == 1 and "Jauns pieteikums" in telegram[0]  # every new form alerts at once
+    assert "vēl nav atbildējis" in telegram[0]
+    sync(db, FakePipedrive(), now=NOW + timedelta(minutes=2))
+    assert len(telegram) == 1  # repeat call: no second new-lead alert
     add_event(db, "ev1", type="sale_intent", sellingTime="Apsveru pārdošanu tuvāko 3–6 mēnešu laikā", createdAt=NOW)
     sync(db, FakePipedrive(), now=NOW + timedelta(minutes=5))
-    assert len(telegram) == 1 and "SILTS" in telegram[0]
+    assert len(telegram) == 2 and "SILTS" in telegram[1]
     sync(db, FakePipedrive(), now=NOW + timedelta(minutes=10))
-    assert len(telegram) == 1  # repeat call: no second alert
+    assert len(telegram) == 2  # repeat call: no second alert
     add_event(db, "ev2", type="sale_intent", sellingTime="Vēlos pārdot tuvākajā laikā",
               createdAt=NOW + timedelta(minutes=11))
     sync(db, FakePipedrive(), now=NOW + timedelta(minutes=15))
-    assert len(telegram) == 2 and "KARSTS" in telegram[1]
-    text = telegram[1]
+    assert len(telegram) == 3 and "KARSTS" in telegram[2]
+    text = telegram[2]
     assert "Liepu iela 3, Valmiera" in text and "128 000 €" in text and "lead-uuid-1" in text
     assert "Vēlos pārdot tuvākajā laikā" in text
-    for private in ("Testa Klients", "+37120000000", "20000000"):
-        assert private not in text
+    for alert in telegram:
+        for private in ("Testa Klients", "+37120000000", "20000000"):
+            assert private not in alert
+
+
+def test_new_lead_alert_skipped_when_hot_alert_sent_and_for_old_leads(db, telegram):
+    add_event(db, "ev1", type="sale_intent", sellingTime="Vēlos pārdot tuvākajā laikā", createdAt=NOW)
+    sync(db, FakePipedrive())
+    assert len(telegram) == 1 and "KARSTS" in telegram[0]  # one alert, not two
+
+
+def test_no_new_lead_alert_for_old_submission(db, telegram):
+    sync(db, FakePipedrive(), now=NOW + timedelta(hours=3))
+    assert telegram == []
 
 
 def test_telegram_failure_does_not_break_sync(db, monkeypatch):

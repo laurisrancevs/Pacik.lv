@@ -1,4 +1,4 @@
-"""Telegram alert to the owner when a website lead becomes HOT or WARM (owner's request 2026-12-11).
+"""Telegram alert to the owner for every new website lead and again when it becomes HOT or WARM (2026-12-11).
 
 Uses the PACIK AI Agent's bot (secret `telegram-bot-token`) and the owner's chat id (secret
 `telegram-lead-chat-id`). Sending only: the agent keeps reading the bot's updates, so there is no conflict.
@@ -21,7 +21,9 @@ TOKEN_SECRET = os.environ.get("TELEGRAM_TOKEN_SECRET", "telegram-bot-token")
 CHAT_SECRET = os.environ.get("TELEGRAM_CHAT_SECRET", "telegram-lead-chat-id")
 PIPEDRIVE_LEAD_URL = "https://app.pipedrive.com/leads/inbox/{}"
 
-HEADLINE = {"HOT": "🔥 KARSTS pieteikums — PACIK.LV", "WARM": "🟠 SILTS pieteikums — PACIK.LV"}
+HEADLINE = {"HOT": "🔥 KARSTS pieteikums — PACIK.LV", "WARM": "🟠 SILTS pieteikums — PACIK.LV",
+            "COLD": "🆕 Jauns pieteikums (tikai interesējas) — PACIK.LV"}
+NEW_HEADLINE = "🆕 Jauns pieteikums — PACIK.LV"
 
 _cache = {"value": None, "checked": 0.0}
 
@@ -81,14 +83,16 @@ def lead_message(submission, priority, estimated_value, lead_id, answer=None):
             facts.append(f"Stāvoklis: {submission['condition']}")
         if _eur(estimated_value):
             facts.append(f"PACIK vērtējums: {_eur(estimated_value)}")
-    lines = [f"<b>{esc(HEADLINE.get(priority, 'Pieteikums — PACIK.LV'))}</b>"]
+    lines = [f"<b>{esc(HEADLINE.get(priority, NEW_HEADLINE))}</b>"]
     lines += [esc(f) for f in facts if f]
     if answer:
         lines.append(f"Atbilde: <i>{esc(answer)}</i>")
     source = _source(submission)
     if source:
         lines.append(f"Avots: {esc(source)}")
-    lines.append("Zvani šodien. Kontakti — Pipedrive.")
+    lines.append("Zvani šodien. Kontakti — Pipedrive." if priority in ("HOT", "WARM")
+                 else "Uz pārdošanas jautājumu vēl nav atbildējis. Kontakti — Pipedrive." if priority is None
+                 else "Kontakti — Pipedrive.")
     if lead_id:
         lines.append(f'<a href="{PIPEDRIVE_LEAD_URL.format(esc(lead_id))}">Atvērt Pipedrive</a>')
     return "\n".join(lines)

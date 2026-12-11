@@ -399,6 +399,17 @@ def sync_submission(db, submission_id, value_fn, client=None, now=None):
             except Exception:
                 logger.exception("Telegram lead alert failed")
 
+        # Every new form gets an instant alert (owner's request 2026-12-11), unless the HOT/WARM alert above
+        # already went out. Only for fresh submissions, so re-syncing an old lead never alerts.
+        fresh = submitted_at is None or now - submitted_at < timedelta(hours=2)
+        if fresh and not state.get("telegram") and not state.get("telegram_new"):
+            try:
+                text = notify.lead_message(submission, priority, state.get("estimated_value"), lead_id, None)
+                if notify.send(text):
+                    state["telegram_new"] = True
+            except Exception:
+                logger.exception("Telegram new-lead alert failed")
+
         sync_ref.set({**state, "status": "synced", "updated": now}, merge=True)
         return {"status": "synced", "priority": priority}
     except Exception:
