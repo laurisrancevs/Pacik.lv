@@ -5,8 +5,8 @@
  */
 (function () {
     var GA_ID = "G-XPPV7PMFTT";
-    var ADS_ID = "";          // "AW-…" once the Google Ads account exists
-    var ADS_LEAD_LABEL = "";  // conversion label for the lead conversion
+    var ADS_ID = "AW-18628174895";              // Google Ads account 963-025-1119
+    var ADS_LEAD_LABEL = "HCTFCNe-68kdEK_IzbJF"; // conversion "PACIK.LV pieteikums (vērtējums)"
     var KEY = "pacik_consent_v1";
     var loaded = false;
 

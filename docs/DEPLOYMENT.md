@@ -49,8 +49,9 @@ Property `https://pacik.lv/` (owner's Google account) is verified by the
 
 ## Analytics and ads measurement
 
-`address-api/consent.js` loads GA4 `G-XPPV7PMFTT` only after the visitor accepts cookies. To add Google Ads
-conversions set `ADS_ID` (`AW-…`) and `ADS_LEAD_LABEL` there; the `generate_lead` event then also fires the Ads conversion.
+`address-api/consent.js` loads GA4 `G-XPPV7PMFTT` only after the visitor accepts cookies. Google Ads account 963-025-1119
+(`AW-18628174895`) is linked to GA4; `generate_lead` also fires the Ads conversion "PACIK.LV pieteikums (vērtējums)"
+(label in `consent.js`). Enhanced conversions are off on purpose (no e-mails to Google).
 Never send name, phone, e-mail or address to Google.
 
 ## Secrets
