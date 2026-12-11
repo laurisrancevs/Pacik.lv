@@ -835,6 +835,7 @@ def test_alerts_price_drop_on_priority_listing(svc):
                                               description="bez starpniekiem, cena runājama",
                                               observed_at=date(2026, 12, 7)))
     lid = first["listing_id"]
+    svc.rescore([lid])  # valued at 120 000: 125 000 is within the owner's +10 % bar
     with svc.store.tx() as conn:  # a WARM listing: the drop is the event (a HOT one alerts as HOT)
         conn.execute("UPDATE listings SET score=55 WHERE id=?", (lid,))
     assert f"drop:{lid}:125000" in [e[0] for e in alerts.events(svc)]
@@ -1126,7 +1127,7 @@ def _new_centre_flat(svc, sid="zz1", agent=False, page=True, text="Pārdodu savu
                          "description, seller_signals_json) VALUES (?,?,?, 'ok', ?, ?)",
                          (lid, now, now, text, _json.dumps(signals)))
         sellers.apply(svc.store, "default", lid)
-    svc.rescore([lid], value=False)
+    svc.rescore([lid])  # valued: the Telegram bar needs price vs value
     return lid
 
 
@@ -1587,7 +1588,10 @@ def test_owner_flat_rules_floor_series_era_and_telegram_bar(svc):
     assert card["segment"] == 1 and card["score_criteria"]["era"]["fraction"] == 1.0
     assert "pirmskara" in card["segment_label"]
     # Telegram bar (owner, 2026-12-09): >= 100 000 EUR, Lead Score >= 35, no brokerages, all types
-    flat = {"property_type": "apartment", "price": 100_000, "score": 35}
+    flat = {"property_type": "apartment", "price": 100_000, "score": 35, "price_vs_value": 0.0}
+    # price vs our valuation (owner, 2026-12-11): at most +10 %, anything below passes, no valuation = no alert
+    assert alerts.wanted(flat | {"price_vs_value": 0.10}) and alerts.wanted(flat | {"price_vs_value": -0.35})
+    assert not alerts.wanted(flat | {"price_vs_value": 0.1001}) and not alerts.wanted(flat | {"price_vs_value": None})
     assert alerts.wanted(flat) and alerts.wanted(flat | {"property_type": "house"})
     assert not alerts.wanted(flat | {"price": 99_999}) and not alerts.wanted(flat | {"score": 34})
     assert not alerts.wanted({"property_type": "house", "price": 50_000, "score": 60})  # houses too now

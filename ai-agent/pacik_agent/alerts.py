@@ -7,6 +7,8 @@ After every import / page read the agent looks for:
   before the AI analysis. Agency adverts (AGENT_*) and "brokers don't call" adverts are
   not sent at all; UNKNOWN sellers only after the company check, with a warning.
   Owner's bar (2026-12-09): price >= 100 000 EUR and Lead Score >= 35 for every property type.
+  Owner (2026-12-11): asking price at most 10 % above the agent's valuation (any amount below is fine);
+  adverts without a valuation are not sent.
 - **fix**: an advert announced as owner/unknown that later turned out to be an agency's
   gets a short silent correction under the first message.
 - **enriched** (stage 2): the same advert after its page, photos and text were analysed;
@@ -84,6 +86,7 @@ def stage2_ready(c: dict, now: datetime) -> bool:
 
 MIN_PRICE = 100_000  # owner, 2026-12-09: nothing cheaper than 100 000 EUR goes to Telegram (all property types)
 MIN_SCORE = 35       # owner, 2026-12-09: Lead Score from 35/100 (was > 30, flats only)
+MAX_OVER_VALUE = 0.10  # owner, 2026-12-11: price at most 10 % above our valuation, everything below passes
 OWNER_CLASSES = ("OWNER_CONFIRMED", "OWNER_LIKELY")
 
 
@@ -100,13 +103,17 @@ def agency_suspect(c: dict) -> bool:
 
 
 def wanted(c: dict | None) -> bool:
-    """Owner's Telegram filter (2026-12-09): no brokerages, price >= 100 000 EUR, Lead Score >= 35.
+    """Owner's Telegram filter: no brokerages, price >= 100 000 EUR, Lead Score >= 35 (2026-12-09),
+    price at most 10 % above the valuation (2026-12-11).
     PACIK.LV's own submissions are the owner's leads and always pass."""
     if not c:
         return False
     if c.get("source") == "pacik_submissions":
         return True
     if agency_suspect(c):
+        return False
+    gap = c.get("price_vs_value")  # price / valuation - 1; None when there is no valuation
+    if gap is None or gap > MAX_OVER_VALUE:
         return False
     return (c.get("price") or 0) >= MIN_PRICE and (c.get("score") or 0) >= MIN_SCORE
 
