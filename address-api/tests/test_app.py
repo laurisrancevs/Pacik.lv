@@ -220,6 +220,7 @@ def test_robots_and_sitemap_are_served(client):
     assert robots.status_code == 200 and "Sitemap: https://pacik.lv/sitemap.xml" in robots.text
     sitemap = client.get("/sitemap.xml")
     assert sitemap.status_code == 200 and "<loc>https://pacik.lv/privatums</loc>" in sitemap.text
+    assert sitemap.headers["cache-control"] == "no-store"  # price pages not loaded: never cached at the CDN
 
 
 # --------------------------------------------------
@@ -380,7 +381,7 @@ def test_consent_script_and_privacy_section():
     # Google's tag is only injected by load(), which runs after "Piekrītu" or a stored "granted".
     assert script.count("googletagmanager.com") == 1 and 'save("granted")' in script and 'save("denied")' in script
     page = open(os.path.join(root, "index.html"), encoding="utf-8").read()
-    assert '<script src="/consent.js" defer></script>' in page and "googletagmanager" not in page
+    assert '<script src="/consent.js?v=' in page and "googletagmanager" not in page
     assert 'id="sikdatnes"' in open(os.path.join(root, "privatums.html"), encoding="utf-8").read()
 
 
@@ -395,7 +396,7 @@ def test_russian_and_english_home_pages(client, monkeypatch):
         assert f'<html lang="{lang}">' in page
         assert f'<link rel="canonical" href="https://pacik.lv/{lang}">' in page
         assert word in page.split("</title>")[0]
-        assert '<script src="/i18n.js"></script>' in page
+        assert '<script src="/i18n.js?v=' in page
     # Stored values stay Latvian: the sale answers and property types are not wrapped for translation.
     assert "answerSale(this, 'Vēlos pārdot tuvākajā laikā')" in lv
     assert 'value="Dzīvoklis"' in lv

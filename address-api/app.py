@@ -534,7 +534,10 @@ def robots_txt():
 
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml():
-    return Response(sitemap_text(), media_type="application/xml", headers={"Cache-Control": "public, max-age=86400"})
+    # Until the price pages are loaded (cold start) the sitemap is incomplete: never let the CDN keep that copy.
+    complete = bool(area_stats.get("areas"))
+    cache = "public, max-age=3600" if complete else "no-store"
+    return Response(sitemap_text(), media_type="application/xml", headers={"Cache-Control": cache})
 
 
 PAGE_CACHE = {"Cache-Control": "public, max-age=3600"}
