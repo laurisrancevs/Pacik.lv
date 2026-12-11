@@ -40,6 +40,13 @@ The rules are not deployed by CI.
 
 Deploy the rules **before** a website change that sends new fields.
 
+## Google Search Console
+
+Property `https://pacik.lv/` (owner's Google account) is verified by the
+`<meta name="google-site-verification">` tag in `index.html` (both copies) and by the route
+`/google276c4f9c3e9dd68d.html`. Removing both un-verifies the property. Sitemap: `/sitemap.xml`
+(built from the apartment price pages at startup).
+
 ## Secrets
 
 The Secret Manager secret `pipedrive-api-token` is read at runtime and re-checked every 5 minutes. A

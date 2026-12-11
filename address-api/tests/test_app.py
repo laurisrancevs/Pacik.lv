@@ -323,3 +323,51 @@ def test_search_suggests_flats_when_a_flat_number_is_typed(client, monkeypatch, 
     assert [r.get("flat_number") for r in every][:2] == ["1", "2"]
     plain = client.get("/search", params={"q": "Test iela 1"}).json()["results"]
     assert all("flat_code" not in r for r in plain)
+
+
+# --------------------------------------------------
+# APARTMENT PRICE PAGES (/dzivoklu-cenas)
+# --------------------------------------------------
+
+def _area_rows():
+    """Made-up apartment sales (TEST DATA): 20 in a test neighbourhood of Rīga, 20 in a town."""
+    rows = []
+    for i in range(20):
+        rows.append({"Adreses standartpieraksts_DTG": f"Testa iela {i} - 1, Rīga, LV-1000", "Darījuma summa_DTG": str(100_000 + i * 1000),
+                     "Dzīvokļa platība_DTG": "50", "Darījuma datums_DTG": f"2026-0{1 + i % 9}-15",
+                     "(B) Ekspluatācijas uzsākšanas gads(saraksts)_DTG_Z_E": "1935"})
+        rows.append({"Adreses standartpieraksts_DTG": f"Meža iela {i} - 2, Testciems, Testa nov., LV-2000", "Darījuma summa_DTG": "60000",
+                     "Dzīvokļa platība_DTG": "60", "Darījuma datums_DTG": f"2025-1{i % 3}-10",
+                     "(B) Ekspluatācijas uzsākšanas gads(saraksts)_DTG_Z_E": "1975"})
+    return rows
+
+
+class _Locator:
+    def locate(self, address):
+        return (56.95, 24.10) if "Rīga" in address else None
+
+
+def test_area_stats_and_pages(client, monkeypatch):
+    import areas
+    square = [("Testa apkaime", areas.Polygon([[[56.9, 24.0], [57.0, 24.0], [57.0, 24.2], [56.9, 24.2]]]))]
+    stats = areas.build(_area_rows(), _Locator(), square)
+    assert set(stats["areas"]) == {"riga/testa-apkaime", "testciems"}
+    teika = stats["areas"]["riga/testa-apkaime"]
+    assert teika["count_12m"] == 20 and teika["median_ppm2_12m"] == pytest.approx(2190)
+    assert teika["eras"][0]["label"].startswith("Pirmskara") and teika["sizes"][0]["label"] == "40–60 m²"
+    monkeypatch.setattr(pacik, "area_stats", stats)
+    page = client.get("/dzivoklu-cenas/riga/testa-apkaime")
+    assert page.status_code == 200 and "Dzīvokļu cenas — Testa apkaime, Rīga" in page.text
+    assert "2 190 €/m²" in page.text and "/dzivoklu-cenas/testciems" in page.text
+    assert client.get("/dzivoklu-cenas").status_code == 200
+    assert client.get("/dzivoklu-cenas/nav-tadas").status_code == 404
+    sitemap = client.get("/sitemap.xml").text
+    assert "https://pacik.lv/dzivoklu-cenas/riga/testa-apkaime" in sitemap and sitemap.strip().endswith("</urlset>")
+
+
+def test_neighbourhood_file_and_polygon():
+    import areas
+    hoods = dict(areas.load_neighbourhoods())
+    assert len(hoods) == 58
+    assert hoods["Centrs"].contains(56.9515, 24.1133)  # Brīvības piemineklis
+    assert hoods["Teika"].contains(56.975, 24.165) and not hoods["Centrs"].contains(56.975, 24.165)

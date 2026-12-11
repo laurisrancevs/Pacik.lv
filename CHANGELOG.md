@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-11
+- Apartment price pages for SEO: `/dzivoklu-cenas` (index) and `/dzivoklu-cenas/riga/<apkaime>` or `/dzivoklu-cenas/<town>`, built at startup from the eligible VZD apartment sales (`areas.py`, `area_pages.py`): 12-month median €/m² and price, deal count, change vs the previous 12 months, medians by size band and building era (24 months), €/m² by year. Only areas with at least 15 sales in 24 months get a page (44 Rīga neighbourhoods, 82 towns on the 2026-10 data). Rīga neighbourhood boundaries from data.gov.lv `rigas_apkaimes` (CC BY 4.0) in `address-api/data/riga_apkaimes.json`. Pages are in the sitemap and linked from the home page nav and footer.
+- Google Search Console: property `https://pacik.lv/` verified with the `google-site-verification` meta tag in `index.html` (keep it); `/sitemap.xml` submitted, indexing of the home page requested.
 - SEO: page title with search words ("Dzīvokļa, mājas un zemes vērtība bez maksas | PACIK.LV"); one h1 (the result number is a styled div); four more FAQ answers (how the value is computed, market vs cadastral value, houses and land, not for banks or courts); JSON-LD graph with WebSite, Organization, WebApplication and FAQPage; sitemap lastmod; `/flats` disallowed in robots.txt. Root `index.html` synced with `address-api/index.html` again (the CI copy check).
 
 ## 2026-12-10

@@ -22,6 +22,8 @@ import retention
 import property_models
 import property_profile
 import flats
+import areas
+import area_pages
 
 
 # --------------------------------------------------
@@ -47,6 +49,7 @@ house_model = None
 land_model = None
 address_locator = None
 apartment_sales_geo = None
+area_stats = {"end": None, "areas": {}}
 cadastre_features = {}
 
 
@@ -157,7 +160,7 @@ def time_adjustment_factor(address, sale_date, as_of):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global addresses, address_index, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
+    global area_stats, addresses, address_index, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
 
     try:
         client = storage.Client()
@@ -276,6 +279,14 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("Market context could not be built; result page shows no map")
             address_locator = apartment_sales_geo = None
+
+        # Apartment price pages per Rīga neighbourhood and town (/dzivoklu-cenas). Optional.
+        try:
+            area_stats = areas.build(transactions, address_locator)
+            logger.info("Apartment price pages: %s areas, data to %s", len(area_stats["areas"]), area_stats["end"])
+        except Exception:
+            logger.exception("Area price pages could not be built")
+            area_stats = {"end": None, "areas": {}}
 
         # House and land models. A failure here must not stop apartment valuation.
         try:
@@ -486,12 +497,23 @@ Disallow: /valuation
 Sitemap: https://pacik.lv/sitemap.xml
 """
 
-SITEMAP_XML = """<?xml version="1.0" encoding="UTF-8"?>
+SITEMAP_HEAD = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://pacik.lv/</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
   <url><loc>https://pacik.lv/privatums</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-</urlset>
 """
+
+
+def sitemap_text():
+    lines = [SITEMAP_HEAD]
+    end = area_stats.get("end")
+    if area_stats.get("areas") and end:
+        lastmod = end.isoformat()
+        lines.append(f"  <url><loc>https://pacik.lv/dzivoklu-cenas</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>\n")
+        for path in sorted(area_stats["areas"]):
+            lines.append(f"  <url><loc>https://pacik.lv/dzivoklu-cenas/{path}</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>\n")
+    lines.append("</urlset>\n")
+    return "".join(lines)
 
 
 # Google Search Console ownership file for https://pacik.lv/ (owner's account, 2026-12-11). Keep it:
@@ -508,7 +530,26 @@ def robots_txt():
 
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml():
-    return Response(SITEMAP_XML, media_type="application/xml", headers={"Cache-Control": "public, max-age=86400"})
+    return Response(sitemap_text(), media_type="application/xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+PAGE_CACHE = {"Cache-Control": "public, max-age=3600"}
+
+
+@app.get("/dzivoklu-cenas", response_class=HTMLResponse, include_in_schema=False)
+def area_index_page():
+    if not area_stats.get("areas"):
+        raise HTTPException(status_code=503, detail="Dati vēl tiek ielādēti")
+    return HTMLResponse(area_pages.index_page(area_stats["areas"], area_stats["end"]), headers=PAGE_CACHE)
+
+
+@app.get("/dzivoklu-cenas/{path:path}", response_class=HTMLResponse, include_in_schema=False)
+def area_page(path: str):
+    area = area_stats.get("areas", {}).get(path.strip("/"))
+    if area is None:
+        raise HTTPException(status_code=404, detail="Lapa nav atrasta")
+    return HTMLResponse(area_pages.area_page(area, area_stats["end"], area_pages.nearby_for(area, area_stats["areas"])),
+                        headers=PAGE_CACHE)
 
 
 @app.get("/pacik-share.jpg", include_in_schema=False)

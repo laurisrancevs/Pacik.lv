@@ -13,6 +13,7 @@ Last checked: 2026-12-06.
 | `transactions/zvb_darijumi_01012016-31102026.csv` + `zvb_koordinatas_…` | Deals of land with buildings (one row per building) | houses |
 | `transactions/zv_darijumi_01012016-31102016 (1).csv` + `zv_vertibu_zonas_un_koordinatas_…` | Land-only deals | land |
 | `flats.db` | Flat (premise group) addresses per building: 869,441 existing flats from `aw_dziv.csv` (address register, dataset `varis-atvertie-dati`, "Telpu grupu adreses"; `VKUR_CD` = building code), 97% linked by `PremiseGroupVARISCode` to `cadastre/premisegroup.zip` for register area, floor and premise count. Built by `address-api/build_flats_db.py`; read through the bucket mount | flat-number picker, flat facts on the result page |
+| `address-api/data/riga_apkaimes.json` (in the repo) | Rīga's 58 neighbourhood boundaries (WGS84), from data.gov.lv `rigas_apkaimes` KML, Rīgas valstspilsētas pašvaldība, CC BY 4.0 | apartment price pages |
 | `building.zip`, `cadastre/*.zip` | NĪVKIS XML; streamed by `cadastre_indexer.py` into `cadastre/cadastre.db` | building/cadastre lookups |
 
 Coordinates: in `aw_eka`, `KOORD_X` is the northing; in the tg/zvb files `KoordX` is the easting.
