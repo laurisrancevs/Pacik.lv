@@ -6,7 +6,10 @@
 (function () {
     var GA_ID = "G-XPPV7PMFTT";
     var ADS_ID = "AW-18628174895";              // Google Ads account 963-025-1119
-    var ADS_LEAD_LABEL = "HCTFCNe-68kdEK_IzbJF"; // conversion "PACIK.LV pieteikums (vērtējums)"
+    var ADS_LEAD_LABEL = "HCTFCNe-68kdEK_IzbJF"; // "PACIK.LV pieteikums (vērtējums)" — secondary since 2026-12-11
+    // Primary conversion: the visitor answered that they plan to sell (3–6 months or soon).
+    var ADS_QUALIFIED_LABEL = "v6bTCPLa_skdEK_IzbJF"; // "PACIK.LV kvalificēts pārdevējs (silts/karsts)"
+    var QUALIFIED_VALUE = { lead_warm: 50, lead_hot: 100 };  // EUR, relative weights for bidding
     var KEY = "pacik_consent_v1";
     var loaded = false;
 
@@ -91,6 +94,10 @@
         gtag("event", name, params || {});
         if (name === "generate_lead" && ADS_ID && ADS_LEAD_LABEL) {
             gtag("event", "conversion", { send_to: ADS_ID + "/" + ADS_LEAD_LABEL });
+        }
+        if (QUALIFIED_VALUE[name] && ADS_ID && ADS_QUALIFIED_LABEL) {
+            gtag("event", "conversion", { send_to: ADS_ID + "/" + ADS_QUALIFIED_LABEL,
+                value: QUALIFIED_VALUE[name], currency: "EUR" });
         }
     };
     window.pacikCookieSettings = function (event) {

@@ -247,6 +247,8 @@ function leadAttribution() {
     if (!adsConsentGranted()) { delete a.gclid; delete a.gbraid; delete a.wbraid; }
     return Object.keys(a).length ? a : null;
 }
+// Ad landing links like /?tips=maja preselect the property type on the property step.
+const PRESET_TYPE = { maja: "Privātmāja", zeme: "Zeme", dzivoklis: "Dzīvoklis" }[new URLSearchParams(location.search).get("tips")] || "";
 // VZD address code of the building picked from the suggestions; flat numbers are looked up by it.
 let selectedBuildingCode = null, lastAddressResults = [];
 // A flat picked straight from the address box: {code, number, area, floor, buildingAddress}.
@@ -395,6 +397,10 @@ function nextStep() {
     resetFlatField();
     document.getElementById("selectedAddress").textContent = addressInput.value.trim();
     showStep("step2");
+    if (!pickedFlat && PRESET_TYPE && !document.getElementById("propertyType").value) {
+        document.getElementById("propertyType").value = PRESET_TYPE;
+        updatePropertyFields();
+    }
     if (pickedFlat) {
         const flat = pickedFlat;
         document.getElementById("propertyType").value = "Dzīvoklis";
