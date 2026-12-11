@@ -55,13 +55,14 @@ def _page(title, description, canonical, body, ld):
 <meta property="og:url" content="{canonical}"><meta property="og:image" content="{BASE}/pacik-share.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071b2c'/%3E%3Cpath d='M14 34 32 18l18 16v14H14z' fill='none' stroke='%2345d7c2' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>{CSS}</style>
+<script src="/consent.js" defer></script>
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False, separators=(",", ":"))}</script>
 </head><body>
 <header><div class="in"><a class="logo" href="/">PACIK<b>.LV</b></a><nav><a href="/dzivoklu-cenas">Dzīvokļu cenas</a><a href="/">Novērtēt īpašumu</a></nav></div></header>
 <main>{body}</main>
 <footer><strong>PACIK.LV</strong> — bezmaksas īpašuma tirgus vērtības aprēķins.<br><br>
 Dati: Valsts zemes dienests (VZD) atvērtie dati, CC BY 4.0. Rīgas apkaimju robežas: Rīgas valstspilsētas pašvaldība, CC BY 4.0.<br><br>
-<a href="mailto:infoparcik@gmail.com">infoparcik@gmail.com</a> · <a href="/privatums">Privātuma politika</a></footer>
+<a href="mailto:infoparcik@gmail.com">infoparcik@gmail.com</a> · <a href="/privatums">Privātuma politika</a> · <a href="#" onclick="window.pacikCookieSettings && pacikCookieSettings(event)">Sīkdatņu iestatījumi</a></footer>
 </body></html>"""
 
 

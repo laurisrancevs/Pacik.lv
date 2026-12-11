@@ -47,6 +47,12 @@ Property `https://pacik.lv/` (owner's Google account) is verified by the
 `/google276c4f9c3e9dd68d.html`. Removing both un-verifies the property. Sitemap: `/sitemap.xml`
 (built from the apartment price pages at startup).
 
+## Analytics and ads measurement
+
+`address-api/consent.js` loads GA4 `G-XPPV7PMFTT` only after the visitor accepts cookies. To add Google Ads
+conversions set `ADS_ID` (`AW-…`) and `ADS_LEAD_LABEL` there; the `generate_lead` event then also fires the Ads conversion.
+Never send name, phone, e-mail or address to Google.
+
 ## Secrets
 
 The Secret Manager secret `pipedrive-api-token` is read at runtime and re-checked every 5 minutes. A

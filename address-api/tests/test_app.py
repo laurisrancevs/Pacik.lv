@@ -371,3 +371,14 @@ def test_neighbourhood_file_and_polygon():
     assert len(hoods) == 58
     assert hoods["Centrs"].contains(56.9515, 24.1133)  # Brīvības piemineklis
     assert hoods["Teika"].contains(56.975, 24.165) and not hoods["Centrs"].contains(56.975, 24.165)
+
+
+def test_consent_script_and_privacy_section():
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script = open(os.path.join(root, "consent.js"), encoding="utf-8").read()
+    # Google's tag is only injected by load(), which runs after "Piekrītu" or a stored "granted".
+    assert script.count("googletagmanager.com") == 1 and 'save("granted")' in script and 'save("denied")' in script
+    page = open(os.path.join(root, "index.html"), encoding="utf-8").read()
+    assert '<script src="/consent.js" defer></script>' in page and "googletagmanager" not in page
+    assert 'id="sikdatnes"' in open(os.path.join(root, "privatums.html"), encoding="utf-8").read()

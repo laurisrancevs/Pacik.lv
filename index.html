@@ -6,6 +6,7 @@
 <title>Dzīvokļa, mājas un zemes vērtība bez maksas | PACIK.LV</title>
 <meta name="description" content="Bezmaksas dzīvokļa, mājas vai zemes tirgus vērtības aprēķins Latvijā. Balstīts uz vairāk nekā 400 000 VZD reģistrētiem darījumiem. Rezultāts 1 minūtē.">
 <link rel="canonical" href="https://pacik.lv/">
+<script src="/consent.js" defer></script>
 <meta name="google-site-verification" content="j6QGOpW-SabCQhHDIIF9ChjkT1OQijD-wrF2F52y3tY">
 <meta name="theme-color" content="#071b2c">
 <meta property="og:type" content="website">
@@ -205,7 +206,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 </div></section>
 
 <section class="section how" id="faq"><div class="wrap"><h2>Biežākie jautājumi</h2><div class="faq"><details><summary>Vai vērtējums ir bez maksas?</summary><p>Jā. Automātiskais PACIK.LV orientējošais vērtējums ir bez maksas un bez saistībām.</p></details><details><summary>Vai tas ir sertificēts vērtējums?</summary><p>Nē. Tas ir automatizēts orientējošs tirgus aprēķins. Vajadzības gadījumā vari pieteikt individuālu konsultāciju.</p></details><details><summary>Uz kādiem datiem balstās aprēķins?</summary><p>Aprēķins izmanto īpašuma un ēkas datus un salīdzina tos ar līdzīgiem nekustamā īpašuma darījumiem.</p></details><details><summary>Kā tiek aprēķināta dzīvokļa tirgus vērtība?</summary><p>Atrodam līdzīgus dzīvokļus, kas pārdoti tajā pašā ēkā un tuvākajā apkārtnē, ņemam vērā platību un darījuma laiku un pielāgojam vecākos darījumus šodienas cenām. Rezultātā redzi visticamāko vērtību un diapazonu, kurā tirgus cena visticamāk atrodas.</p></details><details><summary>Ar ko tirgus vērtība atšķiras no kadastrālās vērtības?</summary><p>Kadastrālā vērtība ir VZD noteikta vērtība nodokļu vajadzībām, un tā bieži būtiski atšķiras no cenas, par kādu īpašumu var pārdot. Tirgus vērtība rāda, par cik līdzīgi īpašumi reāli tiek pārdoti.</p></details><details><summary>Vai var novērtēt arī privātmāju vai zemi?</summary><p>Jā. Var novērtēt dzīvokli, privātmāju un zemi visā Latvijā. Mājām ņemam vērā mājas un zemes platību, zemei — tās veidu: apbūves, lauksaimniecības vai meža zeme.</p></details><details><summary>Vai vērtējumu var izmantot bankai vai tiesai?</summary><p>Nē. Bankai, tiesai vai mantojuma lietai vajag sertificēta vērtētāja atzinumu. PACIK.LV aprēķins palīdz saprast aptuveno cenu pirms pārdošanas.</p></details></div></div></section>
-<footer id="kontakti"><strong>PACIK.LV</strong><br><br>Uzzini sava īpašuma orientējošo tirgus vērtību.<br><br><a href="/dzivoklu-cenas" style="color:#d8e2e7">Dzīvokļu cenas Rīgas apkaimēs un Latvijas pilsētās</a><br><br><a href="mailto:infoparcik@gmail.com" style="color:#d8e2e7">infoparcik@gmail.com</a> · <a href="/privatums" style="color:#d8e2e7">Privātuma politika</a></footer>
+<footer id="kontakti"><strong>PACIK.LV</strong><br><br>Uzzini sava īpašuma orientējošo tirgus vērtību.<br><br><a href="/dzivoklu-cenas" style="color:#d8e2e7">Dzīvokļu cenas Rīgas apkaimēs un Latvijas pilsētās</a><br><br><a href="mailto:infoparcik@gmail.com" style="color:#d8e2e7">infoparcik@gmail.com</a> · <a href="/privatums" style="color:#d8e2e7">Privātuma politika</a> · <a href="#" onclick="window.pacikCookieSettings && pacikCookieSettings(event)" style="color:#d8e2e7">Sīkdatņu iestatījumi</a></footer>
 <script>
 const PACIK_API = "https://pacik-address-api-581028202745.europe-west1.run.app";
 const CONSENT_VERSION = "2026-12-06";
@@ -319,6 +320,12 @@ function showStep(id) {
     openPacikWizard();
     const shell = document.querySelector("#vertesana .form-shell");
     if (shell) shell.scrollTop = 0;
+    track("step_view", { step: id });
+}
+
+// Analytics (only after cookie consent, see consent.js). Never send personal data.
+function track(name, params) {
+    try { if (typeof window.pacikTrack === "function") window.pacikTrack(name, params); } catch (e) {}
 }
 function openPacikWizard() { document.body.classList.add("pacik-wizard-open"); }
 function closePacikWizard() {
@@ -615,6 +622,7 @@ async function submitForm() {
         if (typeof window.savePacikSubmission !== "function") throw new Error("Firebase savienojums nav gatavs.");
         pacikState.submissionId = await window.savePacikSubmission(lead);
         syncLeadToCrm();
+        track("generate_lead", { property_type: lead.propertyType });
     } catch (error) {
         // Lead storage must never block the user's valuation flow.
         console.error("Saglabāšanas kļūda:", error);
@@ -658,6 +666,7 @@ async function submitForm() {
 
         pacikState.valuation = valuation;
         window.pacikValuation = valuation;
+        track("valuation_shown", { property_type: lead.propertyType, confidence: valuation.confidence || "" });
         showEstimate(valuation);
         const unitText = valuation.average_price_per_ha && valuation.average_price_per_m2 < 10
             ? " Vidēji ~" + Math.round(valuation.average_price_per_ha).toLocaleString("lv-LV") + " €/ha."
@@ -913,6 +922,7 @@ async function answerSale(button, answer) {
     if (pacikState.saleAnswered) return;
     pacikState.saleAnswered = true;
     pacikState.saleAnswer = answer;
+    track("sale_intent", { intent: answer === "Tikai interesējos" ? "cold" : /3–6/.test(answer) ? "warm" : "hot" });
     document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = true; b.classList.toggle("selected", b === button); });
     await Promise.all([saveLeadEvent("sale_intent", answer), new Promise(r => setTimeout(r, 450))]);
     showDone();
@@ -921,6 +931,7 @@ async function answerSale(button, answer) {
 async function requestConsultation() {
     if (pacikState.consultationRequested) return;
     pacikState.consultationRequested = true;
+    track("consultation_request", {});
     ["consultationButton", "doneConsultation"].forEach(id => { const b = document.getElementById(id); b.disabled = true; b.textContent = "Saglabājam…"; });
     await saveLeadEvent("consultation", null);
     showDone();

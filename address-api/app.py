@@ -552,6 +552,12 @@ def area_page(path: str):
                         headers=PAGE_CACHE)
 
 
+@app.get("/consent.js", include_in_schema=False)
+def consent_script():
+    return FileResponse("/app/consent.js", media_type="text/javascript; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/pacik-share.jpg", include_in_schema=False)
 def pacik_share_image():
     # 1200x630 link preview for Facebook, WhatsApp and others.
