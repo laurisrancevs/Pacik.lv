@@ -214,6 +214,34 @@ const CONSENT_VERSION = "2026-12-06";
 const addressInput = document.getElementById("address");
 const addressSuggestions = document.getElementById("addressSuggestions");
 const pacikState = { submissionId: null, valuation: null, saleAnswered: false, consultationRequested: false };
+
+// Where the visitor came from, saved with the lead so Google Ads can be judged by real clients, not clicks.
+// UTM tags, landing path and referrer host are not personal data. Google click ids (gclid/gbraid/wbraid)
+// are kept only with ad-cookie consent; sessionStorage is used only with that consent too.
+const ATTR_KEY = "pacik_attr_v1";
+function adsConsentGranted() {
+    try { const c = JSON.parse(localStorage.getItem("pacik_consent_v1") || "null"); return !!c && c.value === "granted"; } catch (e) { return false; }
+}
+const pacikAttribution = (function () {
+    const params = new URLSearchParams(location.search);
+    const found = {};
+    ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].forEach(k => { const v = params.get(k); if (v) found[k] = v.slice(0, 100); });
+    ["gclid", "gbraid", "wbraid"].forEach(k => { const v = params.get(k); if (v && /^[A-Za-z0-9_-]{10,200}$/.test(v)) found[k] = v; });
+    let referrer = "";
+    try { referrer = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+    if (referrer && referrer !== location.hostname) found.referrer = referrer.slice(0, 100);
+    if (Object.keys(found).length) found.landing = (location.pathname || "/").slice(0, 100);
+    let stored = null;
+    try { stored = JSON.parse(sessionStorage.getItem(ATTR_KEY) || "null"); } catch (e) {}
+    const current = Object.keys(found).length ? found : (stored || {});
+    try { if (adsConsentGranted() && Object.keys(found).length) sessionStorage.setItem(ATTR_KEY, JSON.stringify(found)); } catch (e) {}
+    return current;
+})();
+function leadAttribution() {
+    const a = Object.assign({}, pacikAttribution);
+    if (!adsConsentGranted()) { delete a.gclid; delete a.gbraid; delete a.wbraid; }
+    return Object.keys(a).length ? a : null;
+}
 // VZD address code of the building picked from the suggestions; flat numbers are looked up by it.
 let selectedBuildingCode = null, lastAddressResults = [];
 // A flat picked straight from the address box: {code, number, area, floor, buildingAddress}.
@@ -343,6 +371,7 @@ function showError(id, message) {
 
 function nextStep() {
     const address = addressInput.value.trim();
+    if (!pacikState.started && address.length >= 5) { pacikState.started = true; track("valuation_start", {}); }
     const addressError = document.getElementById("addressError");
     if (address.length < 5) {
         addressError.textContent = "Lūdzu, ievadi īpašuma adresi un izvēlies to no saraksta.";
@@ -405,7 +434,8 @@ async function submitConsultation() {
         if (typeof window.savePacikSubmission !== "function") throw new Error("Firebase savienojums nav gatavs.");
         pacikState.submissionId = await window.savePacikSubmission({
             kind: "consultation", name: name || null, phone: phone, email: email || null,
-            privacyConsent: true, marketingConsent: false, consentVersion: CONSENT_VERSION
+            privacyConsent: true, marketingConsent: false, consentVersion: CONSENT_VERSION,
+            attribution: leadAttribution()
         });
         syncLeadToCrm();
         showConsultationDone(phone);
@@ -608,7 +638,8 @@ function collectLead() {
         email: email || null,
         privacyConsent: true,
         marketingConsent: document.getElementById("marketingConsent").checked,
-        consentVersion: CONSENT_VERSION
+        consentVersion: CONSENT_VERSION,
+        attribution: leadAttribution()
     };
 }
 
@@ -924,6 +955,7 @@ async function answerSale(button, answer) {
     pacikState.saleAnswered = true;
     pacikState.saleAnswer = answer;
     track("sale_intent", { intent: answer === "Tikai interesējos" ? "cold" : /3–6/.test(answer) ? "warm" : "hot" });
+    if (answer !== "Tikai interesējos") track(/3–6/.test(answer) ? "lead_warm" : "lead_hot", {});
     document.querySelectorAll("#saleQuestion button").forEach(b => { b.disabled = true; b.classList.toggle("selected", b === button); });
     await Promise.all([saveLeadEvent("sale_intent", answer), new Promise(r => setTimeout(r, 450))]);
     showDone();

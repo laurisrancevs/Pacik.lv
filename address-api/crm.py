@@ -225,6 +225,7 @@ def summary_note(submission, valuation, submitted_at):
         rows.append(("Pieprasījums", "bezmaksas speciālista konsultācija (īpašuma dati nav norādīti)"))
     else:
         rows += _property_rows(submission, valuation)
+    rows += attribution_rows(submission)
     rows += [
         ("Piekrišana datu apstrādei", "jā" if submission.get("privacyConsent") else "nav norādīta"),
         ("Piekrišana mārketingam", "jā" if submission.get("marketingConsent") else "nē"),
@@ -232,6 +233,33 @@ def summary_note(submission, valuation, submitted_at):
     ]
     body = "".join(f"<li><b>{html.escape(str(k))}:</b> {html.escape(str(v))}</li>" for k, v in rows)
     return f"<p><b>PACIK.LV pieteikums</b></p><ul>{body}</ul>"
+
+
+def lead_source(submission):
+    """Short source label: "Google Ads", "Google (organiskais)", a UTM source or a referrer host; None if unknown."""
+    a = submission.get("attribution") or {}
+    if a.get("gclid") or a.get("gbraid") or a.get("wbraid") or (
+            (a.get("utm_source") or "").lower() == "google" and (a.get("utm_medium") or "").lower() in ("cpc", "ppc", "paid")):
+        return "Google Ads"
+    if a.get("utm_source"):
+        return " / ".join(x for x in (a.get("utm_source"), a.get("utm_medium")) if x)
+    referrer = (a.get("referrer") or "").lower()
+    if "google." in referrer:
+        return "Google (organiskais)"
+    return referrer or None
+
+
+def attribution_rows(submission):
+    a = submission.get("attribution") or {}
+    rows = [("Piesaistes avots", lead_source(submission) or "nav zināms (tiešs apmeklējums vai bez sīkdatņu piekrišanas)")]
+    for key, label in (("utm_campaign", "Kampaņa"), ("utm_term", "Atslēgvārds"), ("utm_content", "Reklāma"),
+                       ("landing", "Ieejas lapa")):
+        if a.get(key):
+            rows.append((label, a[key]))
+    for key in ("gclid", "gbraid", "wbraid"):
+        if a.get(key):
+            rows.append((f"Google klikšķa ID ({key})", a[key]))
+    return rows
 
 
 def _property_rows(submission, valuation):

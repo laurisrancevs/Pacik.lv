@@ -85,10 +85,22 @@ def lead_message(submission, priority, estimated_value, lead_id, answer=None):
     lines += [esc(f) for f in facts if f]
     if answer:
         lines.append(f"Atbilde: <i>{esc(answer)}</i>")
+    source = _source(submission)
+    if source:
+        lines.append(f"Avots: {esc(source)}")
     lines.append("Zvani šodien. Kontakti — Pipedrive.")
     if lead_id:
         lines.append(f'<a href="{PIPEDRIVE_LEAD_URL.format(esc(lead_id))}">Atvērt Pipedrive</a>')
     return "\n".join(lines)
+
+
+def _source(submission):
+    from crm import lead_source  # late import: crm imports this module
+    a = submission.get("attribution") or {}
+    label = lead_source(submission)
+    if label and a.get("utm_campaign"):
+        label += f" ({a['utm_campaign']}" + (f", „{a['utm_term']}”" if a.get("utm_term") else "") + ")"
+    return label
 
 
 def send(text, opener=None):

@@ -326,3 +326,22 @@ def test_notify_is_noop_without_secrets(monkeypatch):
     monkeypatch.setattr(notify, "_cache", {"value": None, "checked": 0.0})
     monkeypatch.setattr(notify, "_secret", lambda name: None)
     assert REAL_SEND("x", opener=lambda *a, **k: (_ for _ in ()).throw(AssertionError("network"))) is False
+
+
+def test_attribution_goes_to_note_and_alert(db, telegram):
+    db.data["submissions"]["sub1234567890"]["attribution"] = {
+        "utm_source": "google", "utm_medium": "cpc", "utm_campaign": "riga-dzivokli", "utm_term": "pārdot dzīvokli",
+        "gclid": "Cj0KCQiA1234567890abc", "landing": "/"}
+    add_event(db, "ev1", type="sale_intent", sellingTime="Vēlos pārdot tuvākajā laikā", createdAt=NOW)
+    pd = FakePipedrive()
+    sync(db, pd)
+    note = next(body for m, p, body in pd.calls if p == "/v1/notes")["content"]
+    assert "Google Ads" in note and "riga-dzivokli" in note and "Cj0KCQiA1234567890abc" in note
+    assert "Avots: Google Ads (riga-dzivokli" in telegram[0]
+    assert "Cj0KCQiA" not in telegram[0]  # click id stays in the CRM
+
+
+def test_lead_source_labels():
+    assert crm.lead_source({}) is None
+    assert crm.lead_source({"attribution": {"referrer": "www.google.com"}}) == "Google (organiskais)"
+    assert crm.lead_source({"attribution": {"utm_source": "facebook", "utm_medium": "social"}}) == "facebook / social"

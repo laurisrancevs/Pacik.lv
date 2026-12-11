@@ -22,6 +22,25 @@ service cloud.firestore {
       return !(key in data) || data[key] is bool;
     }
 
+    // Campaign source saved with a lead (owner's Google Ads measurement, 2026-12-11): UTM tags,
+    // landing path, referrer host and Google click ids (the page sends click ids only with ad-cookie consent).
+    function validAttribution(data) {
+      return !('attribution' in data) || data.attribution == null || (
+        data.attribution is map
+        && data.attribution.keys().hasOnly(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term',
+             'utm_content', 'gclid', 'gbraid', 'wbraid', 'landing', 'referrer'])
+        && optionalString(data.attribution, 'utm_source', 1, 100)
+        && optionalString(data.attribution, 'utm_medium', 1, 100)
+        && optionalString(data.attribution, 'utm_campaign', 1, 100)
+        && optionalString(data.attribution, 'utm_term', 1, 100)
+        && optionalString(data.attribution, 'utm_content', 1, 100)
+        && optionalString(data.attribution, 'gclid', 10, 200)
+        && optionalString(data.attribution, 'gbraid', 10, 200)
+        && optionalString(data.attribution, 'wbraid', 10, 200)
+        && optionalString(data.attribution, 'landing', 1, 100)
+        && optionalString(data.attribution, 'referrer', 1, 100));
+    }
+
     // Contact + property step. The sale question is answered later, as a leadEvents document.
     // Payloads from the previous single-step form (with sellingTime, without consent fields)
     // stay valid so pages cached before a deploy keep working.
@@ -29,8 +48,9 @@ service cloud.firestore {
     function isConsultation(data) {
       return data.keys().hasOnly([
           'kind', 'name', 'phone', 'email', 'createdAt', 'source',
-          'privacyConsent', 'marketingConsent', 'consentVersion'
+          'privacyConsent', 'marketingConsent', 'consentVersion', 'attribution'
         ])
+        && validAttribution(data)
         && data.keys().hasAll(['kind', 'phone', 'privacyConsent', 'createdAt', 'source'])
         && data.kind == 'consultation'
         && data.phone is string
@@ -51,8 +71,9 @@ service cloud.firestore {
           'address', 'propertyType', 'area', 'condition', 'phone', 'sellingTime',
           'createdAt', 'source', 'name', 'email', 'city',
           'privacyConsent', 'marketingConsent', 'consentVersion', 'landArea', 'landType',
-          'flatNumber'
+          'flatNumber', 'attribution'
         ])
+        && validAttribution(request.resource.data)
         && request.resource.data.keys().hasAll([
           'address', 'propertyType', 'area', 'condition', 'phone', 'createdAt', 'source'
         ])
