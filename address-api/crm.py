@@ -27,6 +27,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import notify
+
 logger = logging.getLogger("pacik.crm")
 
 PIPEDRIVE_BASE = "https://api.pipedrive.com"
@@ -257,7 +259,7 @@ def _property_rows(submission, valuation):
 
 def event_note(event):
     if event.get("type") == "consultation":
-        return "<p><b>Klients pieprasīja bezmaksas speciālista konsultāciju.</b></p>"
+        return "<p><b>Klients pieteica bezmaksas apskati / speciālista konsultāciju.</b></p>"
     answer = event.get("sellingTime") or "—"
     return (f"<p><b>Vai apsver pārdošanu:</b> {html.escape(answer)} "
             f"(prioritāte {PRIORITY_BY_ANSWER.get(answer, '—')})</p>")
@@ -350,6 +352,20 @@ def sync_submission(db, submission_id, value_fn, client=None, now=None):
                       else f"{submission.get('propertyType')}, {full_address(submission)}")
             client.add_activity(lead_id, person_id, f"PACIK.LV: sazvanīt klientu ({priority})", detail)
             state["activity"] = True
+
+        if wants_call and state.get("telegram") != priority and PRIORITY_RANK[priority] > PRIORITY_RANK[
+                state.get("telegram")]:
+            # One alert per step up (WARM, then HOT). A Telegram failure must never break the CRM sync.
+            answers = [e.get("sellingTime") for e in events if e.get("type") == "sale_intent" and e.get("sellingTime")]
+            try:
+                answer = answers[-1] if answers else None
+                if any(e.get("type") == "consultation" for e in events):
+                    answer = (answer + "; " if answer else "") + "pieteica bezmaksas apskati"
+                text = notify.lead_message(submission, priority, state.get("estimated_value"), lead_id, answer)
+                if notify.send(text):
+                    state["telegram"] = priority
+            except Exception:
+                logger.exception("Telegram lead alert failed")
 
         sync_ref.set({**state, "status": "synced", "updated": now}, merge=True)
         return {"status": "synced", "priority": priority}

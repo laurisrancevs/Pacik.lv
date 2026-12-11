@@ -14,6 +14,7 @@ COPY areas.py .
 COPY area_pages.py .
 COPY data ./data
 COPY crm.py .
+COPY notify.py .
 COPY address_search.py .
 COPY market.py .
 COPY retention.py .

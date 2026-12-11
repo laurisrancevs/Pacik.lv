@@ -4,6 +4,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import crm
+import notify
+
+REAL_SEND = notify.send
 
 NOW = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
 
@@ -101,6 +104,14 @@ SUBMISSION = {"address": "Liepu iela 3, Valmiera, LV-4201", "propertyType": "Pri
               "consentVersion": "2026-12-05", "createdAt": NOW - timedelta(minutes=5), "source": "PACIK.LV"}
 VALUATION = {"estimated_value": 128000, "estimated_min": 101000, "estimated_max": 155000,
              "confidence": "high", "comparable_count": 25}
+
+
+@pytest.fixture(autouse=True)
+def telegram(monkeypatch):
+    """Capture Telegram alerts instead of sending them (no secrets, no network)."""
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda text: sent.append(text) or True)
+    return sent
 
 
 @pytest.fixture()
@@ -280,3 +291,38 @@ def test_full_address_adds_flat_number():
     assert crm.full_address({"address": "Brīvības iela 40, Rīga, LV-1050", "flatNumber": None}) == \
         "Brīvības iela 40, Rīga, LV-1050"
     assert crm.full_address({"address": "Meža iela 5", "flatNumber": "3A"}) == "Meža iela 5 - 3A"
+
+
+def test_telegram_alert_once_per_step_without_contact_data(db, telegram):
+    sync(db, FakePipedrive())
+    assert telegram == []  # no answer yet: no alert
+    add_event(db, "ev1", type="sale_intent", sellingTime="Apsveru pārdošanu tuvāko 3–6 mēnešu laikā", createdAt=NOW)
+    sync(db, FakePipedrive(), now=NOW + timedelta(minutes=5))
+    assert len(telegram) == 1 and "SILTS" in telegram[0]
+    sync(db, FakePipedrive(), now=NOW + timedelta(minutes=10))
+    assert len(telegram) == 1  # repeat call: no second alert
+    add_event(db, "ev2", type="sale_intent", sellingTime="Vēlos pārdot tuvākajā laikā",
+              createdAt=NOW + timedelta(minutes=11))
+    sync(db, FakePipedrive(), now=NOW + timedelta(minutes=15))
+    assert len(telegram) == 2 and "KARSTS" in telegram[1]
+    text = telegram[1]
+    assert "Liepu iela 3, Valmiera" in text and "128 000 €" in text and "lead-uuid-1" in text
+    assert "Vēlos pārdot tuvākajā laikā" in text
+    for private in ("Testa Klients", "+37120000000", "20000000"):
+        assert private not in text
+
+
+def test_telegram_failure_does_not_break_sync(db, monkeypatch):
+    def boom(text):
+        raise OSError("telegram down")
+    monkeypatch.setattr(notify, "send", boom)
+    add_event(db, "ev1", type="sale_intent", sellingTime="Vēlos pārdot tuvākajā laikā", createdAt=NOW)
+    assert sync(db, FakePipedrive())["status"] == "synced"
+    assert not db.data["crmSync"]["sub1234567890"].get("telegram")  # retried on the next sync
+
+
+def test_notify_is_noop_without_secrets(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setattr(notify, "_cache", {"value": None, "checked": 0.0})
+    monkeypatch.setattr(notify, "_secret", lambda name: None)
+    assert REAL_SEND("x", opener=lambda *a, **k: (_ for _ in ()).throw(AssertionError("network"))) is False
