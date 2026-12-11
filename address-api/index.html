@@ -10,7 +10,7 @@
 <link rel="alternate" hreflang="ru" href="https://pacik.lv/ru">
 <link rel="alternate" hreflang="en" href="https://pacik.lv/en">
 <link rel="alternate" hreflang="x-default" href="https://pacik.lv/">
-<script src="/i18n.js?v=20261211b"></script>
+<script src="/i18n.js?v=20261211c"></script>
 <script src="/consent.js?v=20261211b" defer></script>
 <meta name="google-site-verification" content="j6QGOpW-SabCQhHDIIF9ChjkT1OQijD-wrF2F52y3tY">
 <meta name="theme-color" content="#071b2c">
@@ -225,7 +225,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <label class="consent"><input id="marketingConsent" type="checkbox"><span>Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).</span></label>
 <p id="contactError" class="field-error" role="alert"></p>
 <button type="button" id="valuationSubmit" onclick="submitForm()">Saņemt bezmaksas vērtējumu</button>
-<div class="agent-card"><img src="/lauris.webp?v=2" alt="Lauris Rancevs" width="72" height="72" loading="lazy"><div><strong>Lauris Rancevs</strong><span>PACIK.LV dibinātājs un nekustamo īpašumu aģents</span><q>Izveidoju PACIK.LV, lai īpašnieki varētu pieņemt pārdomātus lēmumus par sava īpašuma pārdošanu, balstoties uz reāliem tirgus datiem.</q></div></div>
+<div class="agent-card"><img src="/lauris.webp?v=2" alt="Lauris Rancevs" width="72" height="72" loading="lazy"><div><strong>Lauris Rancevs</strong><span>PACIK.LV izveidotājs un nekustamo īpašumu aģents</span><q>Izveidoju PACIK.LV, lai īpašnieki varētu pieņemt pārdomātus lēmumus par sava īpašuma pārdošanu, balstoties uz reāliem tirgus datiem.</q></div></div>
 <button type="button" class="secondary" onclick="showStep('step2')">Atpakaļ</button></div>
 <div id="stepConsult" role="group" aria-labelledby="stepConsultTitle"><h2 id="stepConsultTitle" tabindex="-1">Piesakies bezmaksas konsultācijai</h2><p>Atstāj savus kontaktus — nekustamā īpašuma speciālists ar tevi sazināsies tuvākajā laikā. Bez maksas un bez saistībām.</p>
 <label class="sr-only" for="consultName">Vārds</label><input id="consultName" type="text" maxlength="100" autocomplete="name" placeholder="Vārds (nav obligāti)">
@@ -244,7 +244,7 @@ body.pacik-wizard-open #pacikWizardClose{display:block}
 <button type="button" class="sale-card" onclick="answerSale(this, 'Vēlos pārdot tuvākajā laikā')"><i aria-hidden="true"></i>Vēlos pārdot tuvākajā laikā</button>
 <button type="button" class="sale-card" onclick="answerSale(this, 'Apsveru pārdošanu tuvāko 3–6 mēnešu laikā')"><i aria-hidden="true"></i>Apsveru pārdošanu nākamo 3–6 mēnešu laikā</button>
 <button type="button" class="sale-card" onclick="answerSale(this, 'Tikai interesējos')"><i aria-hidden="true"></i>Pagaidām tikai interesējos</button></div>
-<div id="viewingOffer" class="consult-offer"><img src="/lauris.webp?v=2" alt="Lauris Rancevs" width="64" height="64" loading="lazy"><div class="who"><strong>Lauris Rancevs</strong><span>PACIK.LV dibinātājs un nekustamo īpašumu aģents</span></div>
+<div id="viewingOffer" class="consult-offer"><img src="/lauris.webp?v=2" alt="Lauris Rancevs" width="64" height="64" loading="lazy"><div class="who"><strong>Lauris Rancevs</strong><span>PACIK.LV izveidotājs un nekustamo īpašumu aģents</span></div>
 <h3>Vēlies uzzināt, par cik reāli vari pārdot savu īpašumu?</h3><p>Palīdzēšu tev saprast īpašuma pārdošanas iespējas, piemērotāko cenu un pārdošanas stratēģiju.</p><button type="button" id="consultationButton" onclick="requestConsultation()">Pieteikt bezmaksas konsultāciju</button></div>
 <div id="factsBlock" class="facts" hidden><h3>Par īpašumu reģistrā</h3><dl id="factsList"></dl><ul id="factsNotes" class="facts-notes"></ul><p class="market-sub" id="factsSource"></p></div>
 <div id="marketBlock" class="market" hidden>
