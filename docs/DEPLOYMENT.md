@@ -82,6 +82,11 @@ never committed or pasted into chat.
   `firebase.json`. Hosting holds no files, so code deploys need no hosting release.
 - `www.pacik.lv` is a Firebase custom domain that redirects to `pacik.lv`. It needs the DNS record
   `www CNAME pacik-lv.web.app` at the DNS provider (`ns1/ns2.dns.lv`), added by the owner.
+- `parcik.lv` and `www.parcik.lv` (owner's request 2026-12-11) are Firebase custom domains that redirect to
+  `pacik.lv`, created through the Hosting API. On 2026-12-11 `parcik.lv` was registered and active but had **no
+  nameservers delegated** (NXDOMAIN). The owner has to set its nameservers (e.g. `ns1.dns.lv` / `ns2.dns.lv`, like
+  pacik.lv) and add: `parcik.lv A 199.36.158.100`, `parcik.lv TXT hosting-site=pacik-lv`,
+  `www CNAME pacik-lv.web.app`. Firebase then verifies and issues the certificate itself.
 - The page still calls the API directly at the run.app URL (`PACIK_API` in `index.html`).
 - Released with the Hosting REST API (version with only `config`, finalize, release), because the
   Firebase CLI is not installed. `firebase deploy --only hosting` with `firebase.json` gives the same
