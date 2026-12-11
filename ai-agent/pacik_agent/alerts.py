@@ -9,6 +9,10 @@ After every import / page read the agent looks for:
   Owner's bar (2026-12-09): price >= 100 000 EUR and Lead Score >= 35 for every property type.
   Owner (2026-12-11): asking price at most 10 % above the agent's valuation (any amount below is fine);
   adverts without a valuation are sent with a "nav PACIK vērtējuma" mark (owner, same day).
+  Agent's exception (owner allowed it, 2026-12-11): an owner's advert that is overpriced but whose seller is
+  struggling (price cut, long on market, "cena runājama / steidzami") still goes, up to +35 % with one such
+  sign and up to +60 % with two — exactly the seller who may need an agent. Such adverts already on the
+  market are announced once as **motivated**.
 - **fix**: an advert announced as owner/unknown that later turned out to be an agency's
   gets a short silent correction under the first message.
 - **enriched** (stage 2): the same advert after its page, photos and text were analysed;
@@ -49,6 +53,7 @@ HEADINGS = {
     "hot": "🔥 <b>Jauns HOT klients</b>",
     "drop": "📉 <b>Cena samazināta (≥5 %)</b>",
     "new": "🆕 <b>Vēl jauni sludinājumi</b>",
+    "motivated": "⭐ <b>Pārdevējam var vajadzēt palīdzību</b>",
 }
 TYPE_LV = {"apartment": "Dzīvoklis", "house": "Māja", "land": "Zeme"}
 
@@ -88,6 +93,27 @@ MIN_PRICE = 100_000  # owner, 2026-12-09: nothing cheaper than 100 000 EUR goes 
 MIN_SCORE = 35       # owner, 2026-12-09: Lead Score from 35/100 (was > 30, flats only)
 MAX_OVER_VALUE = 0.10  # owner, 2026-12-11: price at most 10 % above our valuation, everything below passes
 OWNER_CLASSES = ("OWNER_CONFIRMED", "OWNER_LIKELY")
+# Agent's exception (2026-12-11): signs that the seller is struggling, from the Lead Score criteria
+STRUGGLE = (("price_drops", 0.4, "cena samazināta"), ("long_on_market", 0.7, "ilgi tirgū"),
+            ("motivation", 0.6, "pārdevējs raksta, ka cena runājama / steidzami"))
+STRETCH_ONE, STRETCH_TWO = 0.35, 0.60
+SUSPICIOUS_LOW = -0.40   # this far below the valuation: check the advert (share, ruin, wrong data)
+
+
+def struggle_signs(c: dict) -> list[str]:
+    criteria = c.get("score_criteria") or {}
+    return [label for name, bar, label in STRUGGLE if ((criteria.get(name) or {}).get("fraction") or 0) >= bar]
+
+
+def stretch(c: dict) -> list[str] | None:
+    """Signs that let an overpriced owner's advert through, or None."""
+    gap = c.get("price_vs_value")
+    if gap is None or gap <= MAX_OVER_VALUE or c.get("seller_class") not in OWNER_CLASSES:
+        return None
+    signs = struggle_signs(c)
+    if (signs and gap <= STRETCH_ONE) or (len(signs) >= 2 and gap <= STRETCH_TWO):
+        return signs
+    return None
 
 
 def agency_suspect(c: dict) -> bool:
@@ -113,7 +139,7 @@ def wanted(c: dict | None) -> bool:
     if agency_suspect(c):
         return False
     gap = c.get("price_vs_value")  # price / valuation - 1; None when there is no valuation
-    if gap is not None and gap > MAX_OVER_VALUE:
+    if gap is not None and gap > MAX_OVER_VALUE and not stretch(c):
         return False  # no valuation: sent, marked "nav PACIK vērtējuma" (owner, 2026-12-11)
     return (c.get("price") or 0) >= MIN_PRICE and (c.get("score") or 0) >= MIN_SCORE
 
@@ -170,7 +196,20 @@ def events(svc: AgentService, now: datetime | None = None) -> list[tuple[str, st
         if c["priority"] == "HOT" and c["id"] not in two_stage and not guess and wanted(c) \
                 and f"pacik:{c['id']}" not in found:
             found[f"hot:{c['id']}"] = (f"hot:{c['id']}", "hot", c)
-    taken = {e[2]["id"] for e in found.values() if e[1] in ("pacik", "hot")}
+    announced = two_stage | {r["listing_id"] for r in store.query(
+        "SELECT DISTINCT listing_id FROM alerts_sent WHERE tenant_id=? AND listing_id IS NOT NULL", (tenant,))}
+    for row in store.query(  # overpriced owner adverts whose seller is struggling: announce once
+            "SELECT l.id FROM listings l LEFT JOIN listing_pages p ON p.listing_id=l.id "
+            "WHERE l.tenant_id=? AND l.source='ss_com' AND l.status='active' "
+            f"AND COALESCE(l.segment,6)<={segments.ALERT_MAX_SEGMENT} AND l.price>=? AND COALESCE(l.score,0)>=? "
+            "AND l.seller_class IN ('OWNER_CONFIRMED','OWNER_LIKELY') AND COALESCE(l.contact_outcome,'')='' "
+            "AND COALESCE(p.do_not_contact,0)=0", (tenant, MIN_PRICE, MIN_SCORE)):
+        if row["id"] in announced or any(e[2]["id"] == row["id"] for e in found.values()):
+            continue
+        card = svc.card(row["id"])
+        if card and stretch(card) and wanted(card):
+            found[f"mot:{row['id']}"] = (f"mot:{row['id']}", "motivated", card)
+    taken = {e[2]["id"] for e in found.values() if e[1] in ("pacik", "hot", "motivated")}
     for c in svc.leads(min_score=50, only_price_drops=True, limit=200, callable_only=True):
         prices = [p["price"] for p in c.get("price_history") or [] if p["price"]]
         if c["id"] in taken or len(prices) < 2 or not c["price"] or not wanted(c):
@@ -239,7 +278,13 @@ def _facts(c: dict) -> list[str]:
             money += f" ({c['price_vs_value']:+.0%})"
     elif c.get("source") != "pacik_submissions":
         money += " · ⚠️ nav PACIK vērtējuma"
-    return [size, money]
+    out = [size, money]
+    signs = stretch(c)
+    if signs:
+        out.append(f"⭐ Cena virs vērtējuma, bet {', '.join(signs)} — pārdevējam var vajadzēt aģentu")
+    elif c.get("price_vs_value") is not None and c["price_vs_value"] <= SUSPICIOUS_LOW:
+        out.append("🔎 Cena daudz zem vērtējuma — pārbaudi (domājamā daļa, stāvoklis vai kļūda sludinājumā)")
+    return out
 
 
 def _era_mark(c: dict) -> str:
@@ -426,7 +471,7 @@ def callable_card(c: dict) -> bool:
 
 def render(items: list[tuple[str, str, dict]]) -> list[str]:
     blocks = []
-    for kind in ("pacik", "hot", "drop", "new"):
+    for kind in ("pacik", "hot", "motivated", "drop", "new"):
         cards = [c for _, k, c in items if k == kind]
         if not cards:
             continue
@@ -485,7 +530,7 @@ def notify(svc: AgentService, bot=None, chat_id=None, now: datetime | None = Non
                               silent=silent or not ok, reply_to=replies.get(card["id"]))
             delivered[key] = _message_id(result)
             report["sent"] += 1
-        priority = [e for e in new if e[1] in ("pacik", "hot")]
+        priority = [e for e in new if e[1] in ("pacik", "hot", "motivated")]
         for key, _, card in priority[:MAX_CARDS]:
             delivered[key] = _message_id(bot.send(chat_id, card_text(card), buttons=lead_buttons(card["id"]),
                                                   silent=silent))

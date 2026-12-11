@@ -1603,3 +1603,37 @@ def test_owner_flat_rules_floor_series_era_and_telegram_bar(svc):
     assert alerts.wanted(flat | {"seller_class": "OWNER_LIKELY", "analysis": {"seller": {"looks_like": "agent"}}})
     assert alerts.wanted({"source": "pacik_submissions", "price": None, "score": 10})  # own site leads always
     assert alerts._era_mark(card) == "🏛 "
+
+
+def test_struggling_owner_stretch_and_marks():
+    """Agent's exception (2026-12-11): an overpriced owner's advert passes when the seller is struggling."""
+    base = {"property_type": "apartment", "price": 150_000, "score": 40, "seller_class": "OWNER_LIKELY",
+            "valuation": {"status": "ok", "estimated_value": 120_000}}
+    crit = lambda **f: {k: {"fraction": v} for k, v in f.items()}  # noqa: E731
+    assert not alerts.wanted(base | {"price_vs_value": 0.25})
+    one = base | {"price_vs_value": 0.25, "score_criteria": crit(long_on_market=1.0)}
+    assert alerts.wanted(one) and alerts.stretch(one) == ["ilgi tirgū"]
+    assert "pārdevējam var vajadzēt aģentu" in "\n".join(alerts._facts(one))
+    assert not alerts.wanted(one | {"price_vs_value": 0.40})          # one sign: up to +35 %
+    two = one | {"price_vs_value": 0.55, "score_criteria": crit(long_on_market=1.0, price_drops=0.7)}
+    assert alerts.wanted(two) and not alerts.wanted(two | {"price_vs_value": 0.61})
+    assert not alerts.wanted(two | {"seller_class": "UNKNOWN"})       # owners only
+    low = base | {"price_vs_value": -0.5}
+    assert alerts.wanted(low) and "Cena daudz zem vērtējuma" in "\n".join(alerts._facts(low))
+
+
+def test_motivated_alert_for_older_struggling_owner_advert(svc):
+    _pacik_sell_soon(svc, "seed", 33)
+    alerts.notify(svc, None, None, now=DAY)  # first run marks only
+    lid = _new_centre_flat(svc)
+    with svc.store.tx() as conn:  # long on the market, 25 % above the 120 000 valuation, owner, not announced yet
+        conn.execute("UPDATE listings SET price=150000, score=40, seller_class='OWNER_LIKELY', "
+                     "detected_at=datetime('now','-30 days'), score_json=? WHERE id=?",
+                     (_json.dumps(_json.loads(svc.store.one("SELECT score_json FROM listings WHERE id=?", (lid,))["score_json"])
+                                 | {"score": 40, "criteria": {"long_on_market": {"fraction": 1.0}}}), lid))
+    keys = [e[0] for e in alerts.events(svc)]
+    assert f"mot:{lid}" in keys
+    bot = _AlertBot()
+    alerts.notify(svc, bot, 1, now=DAY)
+    assert f"mot:{lid}" not in [e[0] for e in alerts.events(svc) if e[0] not in {
+        r["key"] for r in svc.store.query("SELECT key FROM alerts_sent")}]
