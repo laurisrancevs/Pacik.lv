@@ -25,6 +25,7 @@ COPY pacik-riga-hero.webp ./pacik-riga-hero.webp
 COPY pacik-share.jpg ./pacik-share.jpg
 COPY privatums.html ./privatums.html
 COPY consent.js ./consent.js
+COPY i18n.js ./i18n.js
 
 ENV PORT=8080
 CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT}"]

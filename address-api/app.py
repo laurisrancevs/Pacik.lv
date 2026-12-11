@@ -1,5 +1,7 @@
 import csv
+import html
 import io
+import re
 import logging
 import os
 import sqlite3
@@ -500,6 +502,8 @@ Sitemap: https://pacik.lv/sitemap.xml
 SITEMAP_HEAD = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://pacik.lv/</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://pacik.lv/ru</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://pacik.lv/en</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://pacik.lv/privatums</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 """
 
@@ -706,14 +710,75 @@ def cadastre_index_stats():
         con.close()
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def home():
+INDEX_PATH = os.environ.get("PACIK_INDEX_PATH", "/app/index.html")
+
+# Russian and English versions of the home page (owner's request 2026-12-11). Same page and same data;
+# the server swaps the <head> texts and <html lang>, i18n.js translates the visible texts in the browser.
+PAGE_LANGS = {
+    "ru": {
+        "locale": "ru_RU",
+        "title": "Бесплатная оценка квартиры, дома и земли в Латвии | PACIK.LV",
+        "description": "Бесплатный расчёт рыночной стоимости квартиры, дома или земли в Латвии по более чем 400 000 сделок, зарегистрированных VZD. Результат за 1 минуту.",
+        "og_title": "Узнайте, за сколько можно продать вашу недвижимость!",
+        "og_description": "Бесплатная оценка квартиры, дома или земли за 1 минуту — по реальным сделкам VZD.",
+    },
+    "en": {
+        "locale": "en_GB",
+        "title": "Free apartment, house and land valuation in Latvia | PACIK.LV",
+        "description": "Free market value estimate for an apartment, house or land in Latvia, based on over 400,000 transactions registered by VZD. Result in 1 minute.",
+        "og_title": "Find out how much you can sell your property for!",
+        "og_description": "Free apartment, house or land valuation in 1 minute — based on real VZD transactions.",
+    },
+}
+
+
+def localized_index(page, lang):
+    """Swap <html lang>, title, description, canonical and Open Graph texts for /ru or /en."""
+    meta = PAGE_LANGS[lang]
+    url = f"https://pacik.lv/{lang}"
+    page = page.replace('<html lang="lv">', f'<html lang="{lang}">', 1)
+    page = re.sub(r"<title>[^<]*</title>", lambda m: f"<title>{html.escape(meta['title'])}</title>", page, count=1)
+    page = re.sub(r'<meta name="description" content="[^"]*">',
+                  lambda m: f'<meta name="description" content="{html.escape(meta["description"])}">', page, count=1)
+    page = page.replace('<link rel="canonical" href="https://pacik.lv/">', f'<link rel="canonical" href="{url}">', 1)
+    page = page.replace('<meta property="og:locale" content="lv_LV">', f'<meta property="og:locale" content="{meta["locale"]}">', 1)
+    page = re.sub(r'<meta property="og:title" content="[^"]*">',
+                  lambda m: f'<meta property="og:title" content="{html.escape(meta["og_title"])}">', page, count=1)
+    page = re.sub(r'<meta property="og:description" content="[^"]*">',
+                  lambda m: f'<meta property="og:description" content="{html.escape(meta["og_description"])}">', page, count=1)
+    page = page.replace('<meta property="og:url" content="https://pacik.lv/">', f'<meta property="og:url" content="{url}">', 1)
+    return page
+
+
+def _serve_index(lang=None):
     try:
-        with open("/app/index.html", "r", encoding="utf-8") as page:
-            return HTMLResponse(content=page.read(), status_code=200)
+        with open(INDEX_PATH, "r", encoding="utf-8") as page:
+            content = page.read()
     except Exception:
         logger.exception("PACIK frontend index.html could not be served")
         raise HTTPException(status_code=503, detail="PACIK.LV frontend is temporarily unavailable")
+    return HTMLResponse(content=localized_index(content, lang) if lang else content, status_code=200)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home():
+    return _serve_index()
+
+
+@app.get("/ru", response_class=HTMLResponse, include_in_schema=False)
+def home_ru():
+    return _serve_index("ru")
+
+
+@app.get("/en", response_class=HTMLResponse, include_in_schema=False)
+def home_en():
+    return _serve_index("en")
+
+
+@app.get("/i18n.js", include_in_schema=False)
+def i18n_script():
+    return FileResponse(os.environ.get("PACIK_I18N_PATH", "/app/i18n.js"), media_type="text/javascript; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=3600"})
 
 @app.get("/api")
 def api_status():

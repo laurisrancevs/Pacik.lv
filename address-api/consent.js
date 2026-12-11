@@ -81,6 +81,7 @@
         box.querySelector(".yes").onclick = function () { save("granted"); };
         box.querySelector(".no").onclick = function () { save("denied"); };
         document.head.appendChild(css);
+        if (typeof window.pacikTranslate === "function") window.pacikTranslate(box);  // /ru and /en
         document.body.appendChild(box);
     }
 

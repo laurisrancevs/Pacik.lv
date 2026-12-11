@@ -1,0 +1,266 @@
+/* PACIK.LV translations for /ru and /en (owner's request 2026-12-11).
+ * One page for all languages: the server sets <html lang>, this file translates the visible texts.
+ * Data stays in Latvian on purpose (property types, sale answers, conditions are stored and sent to the CRM
+ * exactly as on the Latvian page), so only labels shown to the visitor are translated here.
+ * Keys are the exact Latvian strings; a missing translation falls back to Latvian.
+ */
+(function () {
+    var lang = (document.documentElement.getAttribute("lang") || "lv").slice(0, 2);
+    var I = lang === "ru" ? 0 : lang === "en" ? 1 : -1;
+    // "Latvian": ["Russian", "English"]
+    var D = {
+        "TAVA ĪPAŠUMA VĒRTĪBA": ["СТОИМОСТЬ ВАШЕЙ НЕДВИЖИМОСТИ", "YOUR PROPERTY'S VALUE"],
+        "Kā tas strādā?": ["Как это работает?", "How it works"],
+        "Kāpēc mēs?": ["Почему мы?", "Why us?"],
+        "Biežākie jautājumi": ["Частые вопросы", "FAQ"],
+        "Dzīvokļu cenas": ["Цены на квартиры", "Apartment prices"],
+        "Kontakti": ["Контакты", "Contact"],
+        "Piesakies konsultācijai": ["Записаться на консультацию", "Book a consultation"],
+        "Ātri": ["Быстро", "Fast"],
+        "• Bezmaksas • Uzticami": ["• Бесплатно • Надёжно", "• Free • Reliable"],
+        "Uzzini,": ["Узнайте,", "Find out"],
+        "par cik": ["за сколько", "how much"],
+        "vari pārdot savu īpašumu!": ["можно продать вашу недвижимость!", "you can sell your property for!"],
+        "Saņem": ["Получите", "Get a"],
+        "bezmaksas": ["бесплатный", "free"],
+        "sava nekustamā īpašuma tirgus vērtības aprēķinu.": ["расчёт рыночной стоимости вашей недвижимости.", "market value estimate for your property."],
+        "Rezultāts dažu mirkļu laikā": ["Результат за несколько секунд", "Result in seconds"],
+        "Balstīts tirgus datos": ["На основе рыночных данных", "Based on market data"],
+        "Aktuālākie darījumi Latvijā": ["Актуальные сделки в Латвии", "Latest transactions in Latvia"],
+        "Bezmaksas": ["Бесплатно", "Free"],
+        "Bez saistībām": ["Без обязательств", "No obligation"],
+        "Uzzināt īpašuma vērtību →": ["Узнать стоимость →", "Get my valuation →"],
+        "Sāc ar adresi — tas aizņem tikai 30 sekundes!": ["Начните с адреса — это займёт всего 30 секунд!", "Start with the address — it takes only 30 seconds!"],
+        "reālu darījumu datos": ["реальных сделок в базе", "real transactions"],
+        "adrešu visā Latvijā": ["адресов по всей Латвии", "addresses across Latvia"],
+        "īpašumu veidi: dzīvoklis, māja, zeme": ["типа недвижимости: квартира, дом, земля", "property types: apartment, house, land"],
+        "min": ["мин", "min"],
+        "Nr. ": ["№ ", "No. "],
+        "līdz rezultātam, bez maksas": ["до результата, бесплатно", "to your result, free"],
+        "Dati: Valsts zemes dienesta reģistrētie darījumi 2016–2026": ["Данные: сделки, зарегистрированные Государственной земельной службой (VZD) в 2016–2026 гг.", "Data: transactions registered by the State Land Service (VZD), 2016–2026"],
+        "Kāpēc izmantot PACIK": ["Почему PACIK", "Why use PACIK"],
+        "Reāls tirgus novērtējums": ["Реальная рыночная оценка", "Real market estimate"],
+        "Balstīts uz aktuāliem darījumiem un reāliem tirgus datiem.": ["На основе актуальных сделок и реальных рыночных данных.", "Based on recent transactions and real market data."],
+        "Dažu minūšu laikā": ["За несколько минут", "In a few minutes"],
+        "Ātri un vienkārši — bez liekas birokrātijas.": ["Быстро и просто — без лишней бюрократии.", "Quick and simple — no paperwork."],
+        "Pilnīgi bez maksas": ["Совершенно бесплатно", "Completely free"],
+        "Saņem rezultātu bez saistībām.": ["Получите результат без обязательств.", "Get your result with no obligation."],
+        "Profesionāla atbalsta komanda": ["Профессиональная поддержка", "Professional support"],
+        "Ja vēlies, mūsu speciālists sazināsies ar tevi.": ["Если хотите, наш специалист свяжется с вами.", "If you wish, our specialist will contact you."],
+        "Vēlies precīzāku vērtējumu?": ["Нужна более точная оценка?", "Want a more precise valuation?"],
+        "Piesakies bezmaksas konsultācijai ar mūsu nekustamo īpašumu speciālistu.": ["Запишитесь на бесплатную консультацию с нашим специалистом по недвижимости.", "Book a free consultation with our real estate specialist."],
+        "Piesakies konsultācijai →": ["Записаться на консультацию →", "Book a consultation →"],
+        "Ievadi adresi": ["Введите адрес", "Enter the address"],
+        "Atrodam ēku un tās tehniskos datus VZD datos.": ["Находим здание и его технические данные в базе VZD.", "We find the building and its technical data in the VZD register."],
+        "Pastāsti par īpašumu": ["Расскажите о недвижимости", "Tell us about the property"],
+        "Norādi platību, stāvokli un dažas detaļas par īpašumu.": ["Укажите площадь, состояние и несколько деталей.", "Enter the area, condition and a few details."],
+        "Saņem vērtējumu": ["Получите оценку", "Get your valuation"],
+        "Salīdzinām ar līdzīgiem reāliem darījumiem un parādām orientējošu tirgus vērtību.": ["Сравниваем с похожими реальными сделками и показываем ориентировочную рыночную стоимость.", "We compare it with similar real sales and show an indicative market value."],
+        "✕ Aizvērt": ["✕ Закрыть", "✕ Close"],
+        "1. solis no 3 · Īpašums": ["Шаг 1 из 3 · Недвижимость", "Step 1 of 3 · Property"],
+        "Pastāsti nedaudz par īpašumu": ["Расскажите немного о недвижимости", "Tell us a little about the property"],
+        "Adrese:": ["Адрес:", "Address:"],
+        "Īpašuma tips": ["Тип недвижимости", "Property type"],
+        "Dzīvoklis": ["Квартира", "Apartment"],
+        "Privātmāja": ["Частный дом", "House"],
+        "Zeme": ["Земля", "Land"],
+        "Komercīpašums": ["Коммерческая недвижимость", "Commercial property"],
+        "Cits": ["Другое", "Other"],
+        "Dzīvokļa numurs": ["Номер квартиры", "Apartment number"],
+        "Platība m²": ["Площадь, м²", "Area, m²"],
+        "Platība no VZD kadastra. Ja tā atšķiras, vari to labot.": ["Площадь из кадастра VZD. Если она отличается, её можно исправить.", "Area from the VZD cadastre. If it differs, you can correct it."],
+        "Zemes platība m²": ["Площадь земли, м²", "Land area, m²"],
+        "Zemes veids": ["Тип земли", "Land type"],
+        "Apbūves zeme": ["Земля под застройку", "Building land"],
+        "Lauksaimniecības zeme": ["Сельскохозяйственная земля", "Agricultural land"],
+        "Meža zeme": ["Лесная земля", "Forest land"],
+        "Cita zeme": ["Другая земля", "Other land"],
+        "Īpašuma stāvoklis": ["Состояние", "Condition"],
+        "Jauns / renovēts": ["Новое / после ремонта", "New / renovated"],
+        "Labs": ["Хорошее", "Good"],
+        "Vidējs": ["Среднее", "Average"],
+        "Nepieciešams remonts": ["Требуется ремонт", "Needs renovation"],
+        "Tālāk →": ["Далее →", "Next →"],
+        "Atpakaļ": ["Назад", "Back"],
+        "2. solis no 3 · Kontakti": ["Шаг 2 из 3 · Контакты", "Step 2 of 3 · Contact details"],
+        "Tavi kontakti": ["Ваши контакты", "Your contact details"],
+        "Kontaktus izmantojam, lai sagatavotu tavu vērtējumu un, ja vēlēsies, lai speciālists sazinātos ar tevi par to.": ["Контакты нужны, чтобы подготовить вашу оценку и, если захотите, чтобы специалист связался с вами.", "We use your contact details to prepare your valuation and, if you wish, for a specialist to contact you about it."],
+        "Vārds": ["Имя", "Name"],
+        "Tālruņa numurs": ["Номер телефона", "Phone number"],
+        "E-pasts": ["E-mail", "Email"],
+        "Piekrītu, ka PACIK.LV apstrādā manus datus, lai sagatavotu vērtējumu un sazinātos ar mani par šo pieprasījumu (": ["Я согласен(-на), что PACIK.LV обрабатывает мои данные, чтобы подготовить оценку и связаться со мной по этому запросу (", "I agree that PACIK.LV processes my data to prepare the valuation and to contact me about this request ("],
+        "privātuma politika": ["политика конфиденциальности, на латышском", "privacy policy, in Latvian"],
+        "Vēlos saņemt PACIK.LV jaunumus un piedāvājumus (nav obligāti).": ["Хочу получать новости и предложения PACIK.LV (необязательно).", "I'd like to receive PACIK.LV news and offers (optional)."],
+        "Uzzināt īpašuma vērtību": ["Узнать стоимость", "Get my valuation"],
+        "Piesakies bezmaksas konsultācijai": ["Запишитесь на бесплатную консультацию", "Book a free consultation"],
+        "Atstāj savus kontaktus — nekustamā īpašuma speciālists ar tevi sazināsies tuvākajā laikā. Bez maksas un bez saistībām.": ["Оставьте контакты — специалист по недвижимости свяжется с вами в ближайшее время. Бесплатно и без обязательств.", "Leave your contact details and a real estate specialist will contact you soon. Free and with no obligation."],
+        "Piekrītu, ka PACIK.LV apstrādā manus datus, lai sazinātos ar mani par konsultāciju (": ["Я согласен(-на), что PACIK.LV обрабатывает мои данные, чтобы связаться со мной по поводу консультации (", "I agree that PACIK.LV processes my data to contact me about the consultation ("],
+        "Pieteikties konsultācijai": ["Записаться", "Book the consultation"],
+        "Atcelt": ["Отмена", "Cancel"],
+        "3. solis no 3 · Rezultāts": ["Шаг 3 из 3 · Результат", "Step 3 of 3 · Result"],
+        "Tava īpašuma aptuvenā tirgus vērtība": ["Ориентировочная рыночная стоимость вашей недвижимости", "Your property's estimated market value"],
+        "Visticamākā vērtība": ["Наиболее вероятная стоимость", "Most likely value"],
+        "Aprēķinām...": ["Считаем...", "Calculating..."],
+        "Konservatīvā": ["Консервативная", "Conservative"],
+        "Optimistiskā": ["Оптимистичная", "Optimistic"],
+        "Vērtējums balstīts uz salīdzināmiem nekustamā īpašuma darījumiem.": ["Оценка основана на сопоставимых сделках с недвижимостью.", "The estimate is based on comparable property sales."],
+        "Par īpašumu reģistrā": ["Данные о недвижимости в реестре", "Register data for this property"],
+        "Līdzīgi darījumi tuvumā": ["Похожие сделки поблизости", "Similar sales nearby"],
+        "Tavs īpašums": ["Ваша недвижимость", "Your property"],
+        "Pārdots īpašums": ["Проданный объект", "Sold property"],
+        "Cenu tendence apkaimē": ["Динамика цен в районе", "Price trend in the area"],
+        "Šis ir automātisks informatīvs aprēķins, kas balstīts uz VZD reģistrētajiem darījumiem. Tas nav sertificēta vērtētāja novērtējums.": ["Это автоматический информационный расчёт на основе сделок, зарегистрированных VZD. Это не оценка сертифицированного оценщика.", "This is an automated, informational estimate based on transactions registered by VZD. It is not a certified valuation."],
+        "Gribi zināt precīzu cenu?": ["Хотите знать точную цену?", "Want to know the exact price?"],
+        "Automātiskais aprēķins neredz remontu, skatu un plānojumu. Nekustamā īpašuma speciālists apskatīs īpašumu un pateiks reālo pārdošanas cenu — bez maksas un bez saistībām.": ["Автоматический расчёт не видит ремонт, вид из окна и планировку. Специалист по недвижимости осмотрит объект и назовёт реальную цену продажи — бесплатно и без обязательств.", "An automated estimate cannot see the renovation, the view or the layout. A real estate specialist will view the property and tell you the real selling price — free and with no obligation."],
+        "Pieteikt bezmaksas apskati": ["Заказать бесплатный осмотр", "Book a free viewing"],
+        "Vai apsver sava īpašuma pārdošanu?": ["Вы думаете о продаже?", "Are you thinking of selling?"],
+        "Tikai interesējos": ["Просто интересуюсь", "Just curious"],
+        "Apsveru pārdošanu tuvāko 3–6 mēnešu laikā": ["Думаю о продаже в ближайшие 3–6 месяцев", "Considering selling within 3–6 months"],
+        "Vēlos pārdot tuvākajā laikā": ["Хочу продать в ближайшее время", "I want to sell soon"],
+        "Gatavs": ["Готово", "Done"],
+        "Paldies!": ["Спасибо!", "Thank you!"],
+        "Īpašums": ["Недвижимость", "Property"],
+        "Orientējošā vērtība": ["Ориентировочная стоимость", "Indicative value"],
+        "Sazināsimies pa tālruni": ["Свяжемся по телефону", "We'll call you on"],
+        "Kas notiks tālāk": ["Что будет дальше", "What happens next"],
+        "Speciālists pārskatīs tavu vērtējumu un līdzīgos darījumus.": ["Специалист проверит вашу оценку и похожие сделки.", "A specialist will review your valuation and similar sales."],
+        "Mēs tev piezvanīsim tuvākajā laikā.": ["Мы позвоним вам в ближайшее время.", "We'll call you soon."],
+        "Bezmaksas konsultācija — bez saistībām.": ["Бесплатная консультация — без обязательств.", "Free consultation — no obligation."],
+        "Novērtēt citu īpašumu": ["Оценить другой объект", "Value another property"],
+        "Aizvērt": ["Закрыть", "Close"],
+        "Vai vērtējums ir bez maksas?": ["Оценка бесплатна?", "Is the valuation free?"],
+        "Jā. Automātiskais PACIK.LV orientējošais vērtējums ir bez maksas un bez saistībām.": ["Да. Автоматическая ориентировочная оценка PACIK.LV бесплатна и ни к чему не обязывает.", "Yes. The automated PACIK.LV estimate is free and comes with no obligation."],
+        "Vai tas ir sertificēts vērtējums?": ["Это сертифицированная оценка?", "Is it a certified valuation?"],
+        "Nē. Tas ir automatizēts orientējošs tirgus aprēķins. Vajadzības gadījumā vari pieteikt individuālu konsultāciju.": ["Нет. Это автоматический ориентировочный расчёт. При необходимости можно записаться на индивидуальную консультацию.", "No. It is an automated, indicative market estimate. If needed, you can book a personal consultation."],
+        "Uz kādiem datiem balstās aprēķins?": ["На каких данных основан расчёт?", "What data is the estimate based on?"],
+        "Aprēķins izmanto īpašuma un ēkas datus un salīdzina tos ar līdzīgiem nekustamā īpašuma darījumiem.": ["Расчёт использует данные объекта и здания и сравнивает их с похожими сделками.", "It uses the property and building data and compares them with similar property sales."],
+        "Kā tiek aprēķināta dzīvokļa tirgus vērtība?": ["Как рассчитывается рыночная стоимость квартиры?", "How is an apartment's market value calculated?"],
+        "Atrodam līdzīgus dzīvokļus, kas pārdoti tajā pašā ēkā un tuvākajā apkārtnē, ņemam vērā platību un darījuma laiku un pielāgojam vecākos darījumus šodienas cenām. Rezultātā redzi visticamāko vērtību un diapazonu, kurā tirgus cena visticamāk atrodas.": ["Мы находим похожие квартиры, проданные в том же доме и поблизости, учитываем площадь и дату сделки и приводим старые сделки к сегодняшним ценам. В результате вы видите наиболее вероятную стоимость и диапазон, в котором, скорее всего, находится рыночная цена.", "We find similar apartments sold in the same building and nearby, take the area and sale date into account and adjust older sales to today's prices. You see the most likely value and the range where the market price most likely lies."],
+        "Ar ko tirgus vērtība atšķiras no kadastrālās vērtības?": ["Чем рыночная стоимость отличается от кадастровой?", "How does market value differ from cadastral value?"],
+        "Kadastrālā vērtība ir VZD noteikta vērtība nodokļu vajadzībām, un tā bieži būtiski atšķiras no cenas, par kādu īpašumu var pārdot. Tirgus vērtība rāda, par cik līdzīgi īpašumi reāli tiek pārdoti.": ["Кадастровая стоимость определяется VZD для налогов и часто сильно отличается от цены, за которую объект можно продать. Рыночная стоимость показывает, за сколько реально продаются похожие объекты.", "Cadastral value is set by VZD for tax purposes and often differs a lot from the price a property can sell for. Market value shows what similar properties actually sell for."],
+        "Vai var novērtēt arī privātmāju vai zemi?": ["Можно ли оценить частный дом или землю?", "Can I value a house or land too?"],
+        "Jā. Var novērtēt dzīvokli, privātmāju un zemi visā Latvijā. Mājām ņemam vērā mājas un zemes platību, zemei — tās veidu: apbūves, lauksaimniecības vai meža zeme.": ["Да. Можно оценить квартиру, частный дом и землю по всей Латвии. Для домов учитываем площадь дома и участка, для земли — её тип: под застройку, сельскохозяйственная или лесная.", "Yes. Apartments, houses and land anywhere in Latvia. For houses we use the house and plot area; for land, its type: building, agricultural or forest land."],
+        "Vai vērtējumu var izmantot bankai vai tiesai?": ["Можно ли использовать оценку для банка или суда?", "Can I use the estimate for a bank or court?"],
+        "Nē. Bankai, tiesai vai mantojuma lietai vajag sertificēta vērtētāja atzinumu. PACIK.LV aprēķins palīdz saprast aptuveno cenu pirms pārdošanas.": ["Нет. Для банка, суда или наследства нужно заключение сертифицированного оценщика. Расчёт PACIK.LV помогает понять примерную цену перед продажей.", "No. A bank, court or inheritance case needs a certified valuer's report. The PACIK.LV estimate helps you understand the likely price before selling."],
+        "Uzzini sava īpašuma orientējošo tirgus vērtību.": ["Узнайте ориентировочную рыночную стоимость своей недвижимости.", "Find out your property's indicative market value."],
+        "Dzīvokļu cenas Rīgas apkaimēs un Latvijas pilsētās": ["Цены на квартиры в районах Риги и городах Латвии (на латышском)", "Apartment prices in Rīga neighbourhoods and Latvian towns (in Latvian)"],
+        "Privātuma politika": ["Политика конфиденциальности", "Privacy policy"],
+        "Sīkdatņu iestatījumi": ["Настройки cookie", "Cookie settings"],
+        // attributes
+        "Ievadi adresi (piem. Brīvības iela 123, Rīga)": ["Введите адрес (напр. Brīvības iela 123, Rīga)", "Enter the address (e.g. Brīvības iela 123, Rīga)"],
+        "Uz kādiem datiem balstāmies": ["На каких данных мы основываемся", "The data we use"],
+        "Aizvērt vērtēšanu": ["Закрыть оценку", "Close the valuation"],
+        "Dzīvokļa numurs (nav obligāti)": ["Номер квартиры (необязательно)", "Apartment number (optional)"],
+        "Zemes gabala platība m² (ja zināma)": ["Площадь участка, м² (если известна)", "Plot area, m² (if known)"],
+        "Vārds (nav obligāti)": ["Имя (необязательно)", "Name (optional)"],
+        "Tālruņa numurs * (piem. 20000000)": ["Номер телефона * (напр. 20000000)", "Phone number * (e.g. 20000000)"],
+        "E-pasts (nav obligāti)": ["E-mail (необязательно)", "Email (optional)"],
+        "Karte ar salīdzināmiem darījumiem": ["Карта сопоставимых сделок", "Map of comparable sales"],
+        // texts set by the page script
+        "Adrese nav atrasta. Ievadi ielu un mājas numuru, piem. „Brīvības iela 95”.": ["Адрес не найден. Введите улицу и номер дома, напр. «Brīvības iela 95».", "Address not found. Enter the street and house number, e.g. “Brīvības iela 95”."],
+        "pagrabstāvs": ["цокольный этаж", "basement"],
+        "Izvēlies dzīvokli vai spied „Uzzināt īpašuma vērtību”.": ["Выберите квартиру или нажмите «Узнать стоимость».", "Pick the apartment or press “Get my valuation”."],
+        "Lūdzu, ievadi īpašuma adresi un izvēlies to no saraksta.": ["Пожалуйста, введите адрес и выберите его из списка.", "Please enter the address and pick it from the list."],
+        "Lūdzu, ievadi derīgu tālruņa numuru (piem. 20000000 vai +37120000000).": ["Пожалуйста, введите правильный номер телефона (напр. 20000000 или +37120000000).", "Please enter a valid phone number (e.g. 20000000 or +37120000000)."],
+        "Lūdzu, pārbaudi e-pasta adresi.": ["Пожалуйста, проверьте e-mail.", "Please check the email address."],
+        "Lai sazinātos ar tevi, nepieciešama piekrišana datu apstrādei.": ["Чтобы связаться с вами, нужно согласие на обработку данных.", "To contact you, we need your consent to process your data."],
+        "Saglabājam…": ["Сохраняем…", "Saving…"],
+        "Pieteikumu neizdevās nosūtīt. Lūdzu, mēģini vēlreiz vai raksti uz infoparcik@gmail.com.": ["Не удалось отправить заявку. Попробуйте ещё раз или напишите на infoparcik@gmail.com.", "The request could not be sent. Please try again or write to infoparcik@gmail.com."],
+        "Paldies! Mēs ar tevi sazināsimies": ["Спасибо! Мы с вами свяжемся", "Thank you! We'll be in touch"],
+        "Tavs konsultācijas pieteikums ir saņemts. Mūsu nekustamā īpašuma speciālists tev piezvanīs tuvākajā laikā — bez maksas un bez saistībām.": ["Ваша заявка на консультацию получена. Наш специалист по недвижимости позвонит вам в ближайшее время — бесплатно и без обязательств.", "Your consultation request has been received. Our real estate specialist will call you soon — free and with no obligation."],
+        "Uzzināt sava īpašuma vērtību": ["Узнать стоимость своей недвижимости", "Value my property"],
+        "Mājas platība m²": ["Площадь дома, м²", "House area, m²"],
+        "Zemes platība m² (1 ha = 10 000 m²)": ["Площадь земли, м² (1 га = 10 000 м²)", "Land area, m² (1 ha = 10,000 m²)"],
+        "Mājas platība — kopējā platība no zemesgrāmatas vai kadastra izziņas.": ["Площадь дома — общая площадь из земельной книги или кадастровой справки.", "House area — the total area from the Land Register or a cadastre statement."],
+        "Meža zemes vērtību būtiski ietekmē koksnes krāja, tāpēc tās aprēķins ir orientējošs.": ["На стоимость лесной земли сильно влияет запас древесины, поэтому расчёт ориентировочный.", "Forest land value depends a lot on the timber stock, so the estimate is indicative."],
+        "Mana dzīvokļa nav sarakstā": ["Моей квартиры нет в списке", "My apartment is not listed"],
+        "Lūdzu, izvēlies īpašuma tipu.": ["Пожалуйста, выберите тип недвижимости.", "Please choose the property type."],
+        "Lūdzu, izvēlies dzīvokļa numuru (vai „Mana dzīvokļa nav sarakstā”).": ["Пожалуйста, выберите номер квартиры (или «Моей квартиры нет в списке»).", "Please choose the apartment number (or “My apartment is not listed”)."],
+        "Lūdzu, ievadi platību kvadrātmetros.": ["Пожалуйста, введите площадь в квадратных метрах.", "Please enter the area in square metres."],
+        "Lūdzu, pārbaudi zemes platību.": ["Пожалуйста, проверьте площадь земли.", "Please check the land area."],
+        "Lūdzu, izvēlies zemes veidu.": ["Пожалуйста, выберите тип земли.", "Please choose the land type."],
+        "Lūdzu, izvēlies īpašuma stāvokli.": ["Пожалуйста, выберите состояние.", "Please choose the condition."],
+        "Lai sagatavotu vērtējumu, nepieciešama piekrišana datu apstrādei.": ["Для подготовки оценки нужно согласие на обработку данных.", "To prepare the valuation, we need your consent to process your data."],
+        "Aprēķinām vērtību…": ["Считаем стоимость…", "Calculating the value…"],
+        "Salīdzinām īpašumu ar reāliem nekustamā īpašuma darījumiem.": ["Сравниваем объект с реальными сделками.", "Comparing the property with real sales."],
+        "VZD reģistrā šī adrese ir ēka „": ["В реестре VZD этот адрес — здание «", "In the VZD register this address is the building “"],
+        "”, nevis dzīvojamā māja, tāpēc automātisku dzīvokļa vērtējumu nerādām. Pārbaudi adresi vai piesakies speciālista konsultācijai.": ["», а не жилой дом, поэтому автоматическую оценку квартиры не показываем. Проверьте адрес или запишитесь на консультацию.", "”, not a residential building, so we do not show an automated apartment estimate. Check the address or book a consultation."],
+        "Šajā adresē VZD dati nenorāda dzīvojamo ēku, tāpēc automātisku dzīvokļa vērtējumu nerādām.": ["По данным VZD по этому адресу нет жилого здания, поэтому автоматическую оценку квартиры не показываем.", "VZD data shows no residential building at this address, so we do not show an automated apartment estimate."],
+        "Automātiskais vērtējums šobrīd atbalsta dzīvokļus, privātmājas un zemi. Šim īpašuma tipam vērtību sagatavos mūsu speciālists.": ["Автоматическая оценка сейчас доступна для квартир, частных домов и земли. Для этого типа оценку подготовит наш специалист.", "Automated estimates currently cover apartments, houses and land. For this property type our specialist will prepare the value."],
+        "Šo adresi neatradām adrešu reģistrā. Lūdzu, izvēlies adresi no ieteikumu saraksta.": ["Этот адрес не найден в реестре адресов. Пожалуйста, выберите адрес из списка подсказок.", "We could not find this address in the address register. Please pick an address from the suggestions."],
+        "Šai adresei nav pietiekami daudz drošu salīdzināmo darījumu, tāpēc maldinošu cenu nerādām.": ["Для этого адреса недостаточно надёжных сопоставимых сделок, поэтому мы не показываем вводящую в заблуждение цену.", "There are not enough reliable comparable sales for this address, so we do not show a misleading price."],
+        "Pārāk daudz pieprasījumu īsā laikā. Lūdzu, mēģini vēlreiz pēc minūtes.": ["Слишком много запросов за короткое время. Попробуйте снова через минуту.", "Too many requests in a short time. Please try again in a minute."],
+        "Šobrīd šai adresei automātisku vērtējumu nevaram droši aprēķināt.": ["Сейчас мы не можем надёжно рассчитать автоматическую оценку для этого адреса.", "We cannot reliably calculate an automated estimate for this address right now."],
+        " Vidēji ~": [" В среднем ~", " Average ~"],
+        "Aprēķins balstīts uz ": ["Расчёт основан на ", "Based on "],
+        " salīdzināmiem darījumiem, cenas pielāgotas šodienas tirgum.": [" сопоставимых сделках, цены приведены к сегодняшнему рынку.", " comparable sales, prices adjusted to today's market."],
+        "augsta": ["высокая", "high"],
+        "vidēja": ["средняя", "medium"],
+        "ierobežota": ["ограниченная", "limited"],
+        "Aprēķina pārliecība: ": ["Надёжность расчёта: ", "Confidence: "],
+        "informatīva": ["информационная", "informational"],
+        "mājas tehniskais stāvoklis, apdare, komunikācijas un zemes gabala īpatnības": ["техническое состояние дома, отделка, коммуникации и особенности участка", "the house's technical condition, finish, utilities and plot features"],
+        "piekļuve, komunikācijas, reljefs un — meža zemei — koksnes krāja": ["подъезд, коммуникации, рельеф и — для лесной земли — запас древесины", "access, utilities, terrain and — for forest land — the timber stock"],
+        "remonts, stāvs, plānojums un skats": ["ремонт, этаж, планировка и вид", "renovation, floor, layout and view"],
+        "Aprēķins balstās uz reāliem darījumiem tuvumā, taču VZD datos nav redzamas detaļas, kas būtiski ietekmē cenu — ": ["Расчёт основан на реальных сделках поблизости, но в данных VZD не видны детали, которые сильно влияют на цену, — ", "The estimate uses real sales nearby, but VZD data does not show details that strongly affect the price — "],
+        ". Tāpēc rādām robežas, kurās tirgus vērtība visticamāk atrodas. Precīzāku vērtību speciālists var noteikt bezmaksas konsultācijā.": [". Поэтому мы показываем границы, в которых, скорее всего, находится рыночная стоимость. Точнее её определит специалист на бесплатной консультации.", ". So we show the range where the market value most likely lies. A specialist can pin it down in a free consultation."],
+        "Nepieciešama individuāla pārbaude": ["Нужна индивидуальная проверка", "Needs an individual check"],
+        "Tavs pieteikums ir saņemts.": ["Ваша заявка получена.", "Your request has been received."],
+        "Vērtējumu neizdevās aprēķināt.": ["Не удалось рассчитать оценку.", "The estimate could not be calculated."],
+        "Ēka celta": ["Год постройки", "Year built"],
+        ". gadā": ["", ""],
+        "Stāvu skaits": ["Этажей", "Floors"],
+        "Ārsienas": ["Наружные стены", "Exterior walls"],
+        "Mājas platība reģistrā": ["Площадь дома в реестре", "House area in the register"],
+        "Dzīvokļi ēkā": ["Квартир в доме", "Apartments in the building"],
+        "Dzīvoklis reģistrā": ["Квартира в реестре", "Apartment in the register"],
+        "Zemes platība": ["Площадь земли", "Land area"],
+        "Kadastrālā vērtība": ["Кадастровая стоимость", "Cadastral value"],
+        " — nav tirgus vērtība": [" — не рыночная стоимость", " — not the market value"],
+        " salīdzināmi darījumi, uz kuriem balstās aprēķins. Pieskaries punktam, lai redzētu cenu.": [" сопоставимых сделок, на которых основан расчёт. Нажмите на точку, чтобы увидеть цену.", " comparable sales behind the estimate. Tap a point to see the price."],
+        " telpas": [" комн.", " rooms"],
+        "Sagatavos speciālists": ["Подготовит специалист", "A specialist will prepare it"],
+        "Tavs pieteikums ir saņemts. Mūsu nekustamā īpašuma speciālists sazināsies ar tevi tuvākajā laikā, lai pārrunātu vērtējumu un tavas iespējas.": ["Ваша заявка получена. Наш специалист по недвижимости свяжется с вами в ближайшее время, чтобы обсудить оценку и ваши возможности.", "Your request has been received. Our real estate specialist will contact you soon to discuss the valuation and your options."],
+        "Tavs vērtējums ir saglabāts. Ja vēlēsies precīzāku vērtējumu vai apsvērsi pārdošanu, mūsu speciālists labprāt palīdzēs — bez maksas un bez saistībām.": ["Ваша оценка сохранена. Если захотите более точную оценку или задумаетесь о продаже, наш специалист с радостью поможет — бесплатно и без обязательств.", "Your valuation has been saved. If you want a more precise estimate or decide to sell, our specialist will gladly help — free and with no obligation."],
+        // consent banner (consent.js)
+        "Ar tavu atļauju izmantojam Google Analytics un Google Ads sīkdatnes, lai saprastu, cik apmeklētāju izmanto vērtēšanu un kuras reklāmas strādā. Bez tām lapa darbojas tāpat.": ["С вашего разрешения мы используем cookie Google Analytics и Google Ads, чтобы понимать, сколько посетителей пользуются оценкой и какая реклама работает. Без них сайт работает так же.", "With your permission we use Google Analytics and Google Ads cookies to see how many visitors use the valuation and which ads work. The site works the same without them."],
+        "Uzzināt vairāk": ["Подробнее", "Learn more"],
+        "Noraidīt": ["Отклонить", "Decline"],
+        "Piekrītu": ["Согласен", "Accept"]
+    };
+
+    function T(s) {
+        if (I < 0 || typeof s !== "string") return s;
+        var entry = D[s];
+        return entry && entry[I] !== undefined ? entry[I] : s;
+    }
+    window.T = T;
+    window.PACIK_LANG = I < 0 ? "lv" : lang;
+    // Short helpers for texts with numbers whose word order differs between languages.
+    window.floorText = function (n) { return I === 0 ? n + " этаж" : I === 1 ? "floor " + n : n + ". stāvs"; };
+
+    function translateNode(node) {
+        if (node.nodeType === 3) {
+            var raw = node.nodeValue, key = raw.replace(/\s+/g, " ").trim();
+            if (key && D[key] && D[key][I] !== undefined) {
+                var lead = raw.match(/^\s*/)[0], tail = raw.match(/\s*$/)[0];
+                node.nodeValue = lead + D[key][I] + tail;
+            }
+            return;
+        }
+        if (node.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(node.tagName) || node.hasAttribute("data-noi18n")) return;
+        ["placeholder", "aria-label", "title", "alt"].forEach(function (a) {
+            var v = node.getAttribute(a);
+            if (v && D[v] && D[v][I] !== undefined) node.setAttribute(a, D[v][I]);
+        });
+        for (var c = node.firstChild; c; c = c.nextSibling) translateNode(c);
+    }
+    window.pacikTranslate = function (root) { if (I >= 0) translateNode(root || document.body); };
+    function start() {
+        if (I >= 0) translateNode(document.body);
+        var links = document.querySelectorAll(".langs a");
+        for (var i = 0; i < links.length; i++) if (links[i].getAttribute("hreflang") === window.PACIK_LANG) links[i].setAttribute("aria-current", "page");
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+})();
