@@ -58,7 +58,7 @@ def _page(title, description, canonical, body, ld):
 <script src="/consent.js" defer></script>
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False, separators=(",", ":"))}</script>
 </head><body>
-<header><div class="in"><a class="logo" href="/">PACIK<b>.LV</b></a><nav><a href="/dzivoklu-cenas">Dzīvokļu cenas</a><a href="/">Novērtēt īpašumu</a></nav></div></header>
+<header><div class="in"><a class="logo" href="/">PACIK<b>.LV</b></a><nav><a href="/dzivoklu-cenas">Dzīvokļu cenas</a><a href="/maju-cenas">Māju cenas</a><a href="/zemes-cenas">Zemes cenas</a><a href="/">Novērtēt īpašumu</a></nav></div></header>
 <main>{body}</main>
 <footer><strong>PACIK.LV</strong> — bezmaksas īpašuma tirgus vērtības aprēķins.<br><br>
 Dati: Valsts zemes dienests (VZD) atvērtie dati, CC BY 4.0. Rīgas apkaimju robežas: Rīgas valstspilsētas pašvaldība, CC BY 4.0.<br><br>

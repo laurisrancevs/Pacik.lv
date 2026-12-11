@@ -12,6 +12,8 @@ COPY property_profile.py .
 COPY flats.py .
 COPY areas.py .
 COPY area_pages.py .
+COPY property_areas.py .
+COPY property_area_pages.py .
 COPY data ./data
 COPY crm.py .
 COPY notify.py .

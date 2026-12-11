@@ -411,3 +411,22 @@ def test_i18n_dictionary_covers_sale_answers():
     for answer in ("Tikai interesējos", "Apsveru pārdošanu tuvāko 3–6 mēnešu laikā", "Vēlos pārdot tuvākajā laikā",
                    "Pieteikt bezmaksas apskati", "Uzzināt īpašuma vērtību"):
         assert answer in entries and all(entries[answer])
+
+
+def test_house_and_land_price_routes(client, monkeypatch):
+    from datetime import date, timedelta
+    import property_areas
+    end = date(2026, 10, 27)
+    houses = [{"date": end - timedelta(days=10 + i), "price": 150000, "area": 120.0, "land_area": 1000.0,
+               "unit_price": 1250.0, "address": "Ozolu iela 1, Ādaži, Ādažu pag., Ādažu nov.", "lat": 57.0,
+               "lon": 24.3, "year": 2000} for i in range(16)]
+    land = [{"date": end - timedelta(days=10 + i), "price": 20000, "area": 1000.0, "unit_price": 20.0,
+             "segment": "building", "address": "Ādažu pag., Ādažu nov.", "lat": 57.0, "lon": 24.3} for i in range(16)]
+    monkeypatch.setattr(pacik, "house_area_stats", property_areas.build_houses(houses, []))
+    monkeypatch.setattr(pacik, "land_area_stats", property_areas.build_land(land, []))
+    assert "Ādažu novads" in client.get("/maju-cenas").text
+    assert "150 000 €" in client.get("/maju-cenas/adazu-novads").text
+    assert "20 €/m²" in client.get("/zemes-cenas/adazu-novads").text
+    assert client.get("/zemes-cenas/nav-tadas").status_code == 404
+    sitemap = client.get("/sitemap.xml").text
+    assert "https://pacik.lv/maju-cenas/adazu-novads" in sitemap and "https://pacik.lv/zemes-cenas" in sitemap

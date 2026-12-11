@@ -26,6 +26,8 @@ import property_profile
 import flats
 import areas
 import area_pages
+import property_areas
+import property_area_pages
 
 
 # --------------------------------------------------
@@ -52,6 +54,8 @@ land_model = None
 address_locator = None
 apartment_sales_geo = None
 area_stats = {"end": None, "areas": {}}
+house_area_stats = {"end": None, "areas": {}}
+land_area_stats = {"end": None, "areas": {}}
 cadastre_features = {}
 
 
@@ -162,7 +166,7 @@ def time_adjustment_factor(address, sale_date, as_of):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global area_stats, addresses, address_index, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
+    global area_stats, house_area_stats, land_area_stats, addresses, address_index, transactions, ss_listings, cadastre_features, address_coordinates, address_coordinates_without_postcode, price_index, house_model, land_model, address_locator, apartment_sales_geo
 
     try:
         client = storage.Client()
@@ -295,14 +299,23 @@ async def lifespan(app: FastAPI):
             address_latlon = address_locator.full if address_locator else {}
             with bucket.blob(data_refresh.blob_name(data_manifest, "house_deals")).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
                     bucket.blob(data_refresh.blob_name(data_manifest, "house_coords")).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
-                house_model = property_models.HouseModel(
-                    property_models.load_house_sales(deals_stream, coords_stream, address_latlon))
+                house_sales = property_models.load_house_sales(deals_stream, coords_stream, address_latlon)
+                house_model = property_models.HouseModel(house_sales)
             with bucket.blob(data_refresh.blob_name(data_manifest, "land_deals")).open("rt", encoding="utf-8-sig", newline="") as deals_stream, \
                     bucket.blob(data_refresh.blob_name(data_manifest, "land_coords")).open("rt", encoding="utf-8-sig", newline="") as coords_stream:
-                land_model = property_models.LandModel(
-                    property_models.load_land_sales(deals_stream, coords_stream))
+                land_sales = property_models.load_land_sales(deals_stream, coords_stream)
+                land_model = property_models.LandModel(land_sales)
             logger.info("House sales: %s; land sales: %s", house_model.engine.count,
                         sum(e.count for e in land_model.engines.values()))
+            # House and land price pages (/maju-cenas, /zemes-cenas). Optional.
+            try:
+                neighbourhoods = areas.load_neighbourhoods()
+                house_area_stats = property_areas.build_houses(house_sales, neighbourhoods)
+                land_area_stats = property_areas.build_land(land_sales, neighbourhoods)
+                logger.info("House price pages: %s; land price pages: %s",
+                            len(house_area_stats["areas"]), len(land_area_stats["areas"]))
+            except Exception:
+                logger.exception("House/land price pages could not be built")
         except Exception:
             logger.exception("House/land models could not be loaded; apartments keep working")
             house_model = None
@@ -516,6 +529,12 @@ def sitemap_text():
         lines.append(f"  <url><loc>https://pacik.lv/dzivoklu-cenas</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>\n")
         for path in sorted(area_stats["areas"]):
             lines.append(f"  <url><loc>https://pacik.lv/dzivoklu-cenas/{path}</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>\n")
+    for base, stats in (("maju-cenas", house_area_stats), ("zemes-cenas", land_area_stats)):
+        if stats.get("areas") and stats.get("end"):
+            lastmod = stats["end"].isoformat()
+            lines.append(f"  <url><loc>https://pacik.lv/{base}</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>\n")
+            for path in sorted(stats["areas"]):
+                lines.append(f"  <url><loc>https://pacik.lv/{base}/{path}</loc><lastmod>{lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>\n")
     lines.append("</urlset>\n")
     return "".join(lines)
 
@@ -535,7 +554,7 @@ def robots_txt():
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap_xml():
     # Until the price pages are loaded (cold start) the sitemap is incomplete: never let the CDN keep that copy.
-    complete = bool(area_stats.get("areas"))
+    complete = bool(area_stats.get("areas")) and bool(house_area_stats.get("areas")) and bool(land_area_stats.get("areas"))
     cache = "public, max-age=3600" if complete else "no-store"
     return Response(sitemap_text(), media_type="application/xml", headers={"Cache-Control": cache})
 
@@ -557,6 +576,29 @@ def area_page(path: str):
         raise HTTPException(status_code=404, detail="Lapa nav atrasta")
     return HTMLResponse(area_pages.area_page(area, area_stats["end"], area_pages.nearby_for(area, area_stats["areas"])),
                         headers=PAGE_CACHE)
+
+
+def _property_page(stats, path, index_fn, page_fn):
+    if not stats.get("areas"):
+        raise HTTPException(status_code=503, detail="Dati vēl tiek ielādēti")
+    if not path:
+        return HTMLResponse(index_fn(stats["areas"], stats["end"]), headers=PAGE_CACHE)
+    area = stats["areas"].get(path.strip("/"))
+    if area is None:
+        raise HTTPException(status_code=404, detail="Lapa nav atrasta")
+    return HTMLResponse(page_fn(area, stats["areas"], stats["end"]), headers=PAGE_CACHE)
+
+
+@app.get("/maju-cenas", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/maju-cenas/{path:path}", response_class=HTMLResponse, include_in_schema=False)
+def house_price_page(path: str = ""):
+    return _property_page(house_area_stats, path, property_area_pages.house_index, property_area_pages.house_page)
+
+
+@app.get("/zemes-cenas", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/zemes-cenas/{path:path}", response_class=HTMLResponse, include_in_schema=False)
+def land_price_page(path: str = ""):
+    return _property_page(land_area_stats, path, property_area_pages.land_index, property_area_pages.land_page)
 
 
 @app.get("/consent.js", include_in_schema=False)

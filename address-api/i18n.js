@@ -195,6 +195,8 @@
         "Nē. Bankai, tiesai vai mantojuma lietai vajag sertificēta vērtētāja atzinumu. PACIK.LV aprēķins palīdz saprast aptuveno cenu pirms pārdošanas.": ["Нет. Для банка, суда или наследства нужно заключение сертифицированного оценщика. Расчёт PACIK.LV помогает понять примерную цену перед продажей.", "No. A bank, court or inheritance case needs a certified valuer's report. The PACIK.LV estimate helps you understand the likely price before selling."],
         "Uzzini sava īpašuma orientējošo tirgus vērtību.": ["Узнайте ориентировочную рыночную стоимость своей недвижимости.", "Find out your property's indicative market value."],
         "Dzīvokļu cenas Rīgas apkaimēs un Latvijas pilsētās": ["Цены на квартиры в районах Риги и городах Латвии (на латышском)", "Apartment prices in Rīga neighbourhoods and Latvian towns (in Latvian)"],
+        "Māju cenas novados": ["Цены на дома по краям (на латышском)", "House prices by municipality (in Latvian)"],
+        "Zemes cenas novados": ["Цены на землю по краям (на латышском)", "Land prices by municipality (in Latvian)"],
         "Privātuma politika": ["Политика конфиденциальности", "Privacy policy"],
         "Sīkdatņu iestatījumi": ["Настройки cookie", "Cookie settings"],
         // attributes
